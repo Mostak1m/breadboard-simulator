@@ -73,3 +73,8 @@ dependencies to install.
 Engineering & Technology (KUET).
 
 Made for digital logic design (DLD) lab practice.
+
+## Contributors
+
+- [Mostak1m](https://github.com/Mostak1m) — Mostakim Hossain
+- [meta-muse-ai](https://github.com/meta-muse-ai) — Muse AI
