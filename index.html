@@ -1,0 +1,2115 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="color-scheme" content="light dark" />
+<link rel="icon" href="data:," />
+<title>Breadboard Simulator</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#dde4ea; --panel:#f7f9fb; --ink:#1c2733; --muted:#5b6b7a;
+    --line:#c3cedb; --accent:#c2410c; --good:#15803d;
+    --chip:#ffffff; --chip-on:#1c2733; --chip-on-ink:#f8fafc;
+    --shadow:0 10px 30px rgba(28,39,51,.16);
+  }
+  @media (prefers-color-scheme: dark){
+    :root{
+      --bg:#12181f; --panel:#1a222c; --ink:#e6edf4; --muted:#93a5b6;
+      --line:#2e3c4c; --accent:#f97316; --good:#4ade80;
+      --chip:#222e3b; --chip-on:#e6edf4; --chip-on-ink:#141c25;
+      --shadow:0 10px 30px rgba(0,0,0,.45);
+    }
+  }
+  *{box-sizing:border-box}
+  html{-webkit-text-size-adjust:100%}
+  body{
+    margin:0; background:var(--bg); color:var(--ink);
+    font-family:"IBM Plex Sans",system-ui,sans-serif;
+    padding-bottom:max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px));
+  }
+  button{font:inherit; cursor:pointer; min-height:38px}
+  button:focus-visible{outline:2px solid var(--accent); outline-offset:2px}
+
+  .toolbar{
+    display:flex; flex-wrap:wrap; gap:8px; align-items:center;
+    padding:12px 14px 4px; max-width:1400px; margin:0 auto;
+  }
+  .seg{display:flex; background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:3px; gap:2px}
+  .seg button{border:0; background:transparent; color:var(--muted); border-radius:9px; padding:6px 14px; font-weight:600; font-size:14px}
+  .seg button.on{background:var(--chip-on); color:var(--chip-on-ink)}
+  .tbtn{
+    border:1px solid var(--line); background:var(--panel); color:var(--ink);
+    border-radius:12px; padding:6px 14px; font-weight:600; font-size:14px;
+    display:inline-flex; align-items:center; gap:8px;
+  }
+  .tbtn:active{transform:translateY(1px)}
+  .tbtn.power.on{border-color:var(--good); color:var(--good)}
+  .dot{width:10px;height:10px;border-radius:50%;background:#94a3b8;display:inline-block}
+  .power.on .dot{background:var(--good); box-shadow:0 0 8px var(--good)}
+  .toolbar .spacer{flex:1}
+
+  .layout{
+    display:grid; grid-template-columns:218px minmax(0,1fr); gap:14px;
+    max-width:1400px; margin:0 auto; padding:10px 14px 22px; align-items:start;
+  }
+  .panel{background:var(--panel); border:1px solid var(--line); border-radius:16px; padding:14px; box-shadow:var(--shadow)}
+  .panel h2{font-size:13px; letter-spacing:.06em; text-transform:uppercase; color:var(--muted); margin:16px 0 8px; font-weight:700}
+  .panel h2:first-child{margin-top:0}
+
+  .icbtn,.partbtn{
+    display:flex; width:100%; align-items:center; gap:10px; text-align:left;
+    border:1px solid var(--line); background:var(--chip); color:var(--ink);
+    border-radius:11px; padding:7px 10px; margin:0 0 6px; font-size:14px;
+  }
+  .icbtn .num{font-family:"IBM Plex Mono",monospace; font-weight:600; font-size:14px}
+  .icbtn .gate{margin-left:auto; font-weight:700; font-size:12.5px; letter-spacing:.04em; color:var(--accent)}
+  .icbtn.on,.partbtn.on{border-color:var(--accent); box-shadow:inset 0 0 0 1px var(--accent)}
+  .partbtn .sub{margin-left:auto; color:var(--muted); font-size:12px}
+
+  .swatches{display:flex; flex-wrap:wrap; gap:7px}
+  .sw{
+    width:38px; height:38px; border-radius:50%; border:2px solid rgba(0,0,0,.18);
+    padding:0; position:relative;
+  }
+  .sw.on{box-shadow:0 0 0 2px var(--panel),0 0 0 4.5px var(--accent)}
+  .swrow{display:flex; align-items:center; gap:8px; margin-bottom:4px}
+  .swrow .lbl{font-size:12.5px; color:var(--muted); width:64px; flex:none}
+
+
+  .bench{min-width:0}
+  .boardwrap{background:#2c3644; border-radius:20px; padding:12px; box-shadow:var(--shadow)}
+  @media (prefers-color-scheme: light){ .boardwrap{background:#46566a} }
+  canvas#board{display:block; background:#2c3644; border-radius:12px; width:100%; height:auto; aspect-ratio:1000/692; touch-action:none; user-select:none; -webkit-user-select:none}
+
+  .backdrop{
+    position:fixed; inset:0; background:rgba(10,16,24,.55); z-index:50;
+    display:flex; align-items:center; justify-content:center; padding:16px;
+    padding-bottom:max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px));
+  }
+  .backdrop[hidden]{display:none}
+  .modal{
+    background:var(--panel); color:var(--ink); border:1px solid var(--line);
+    border-radius:16px; box-shadow:var(--shadow); padding:16px;
+    width:min(560px,100%); max-height:calc(100dvh - 40px); overflow:auto;
+  }
+  .modal h2{font-size:16px; margin:0 0 10px}
+  .modal textarea{
+    width:100%; height:180px; resize:vertical; border:1px solid var(--line);
+    border-radius:10px; background:var(--chip); color:var(--ink); padding:10px;
+    font-family:"IBM Plex Mono",ui-monospace,monospace; font-size:12px; line-height:1.45;
+  }
+  .modal .row{display:flex; flex-wrap:wrap; gap:8px; margin-top:12px}
+  .modal .row .spacer{flex:1}
+  .modal .status{font-size:13px; color:var(--muted); margin:10px 0 0; min-height:18px}
+  .tbtn.primary{background:var(--chip-on); color:var(--chip-on-ink); border-color:var(--chip-on)}
+  .modal button[hidden]{display:none}
+
+  /* ---------- Convert to FPGA ---------- */
+  .convertrow{display:flex; flex-wrap:wrap; align-items:center; gap:10px; margin-top:12px}
+  .tbtn.convert{background:var(--chip-on); color:var(--chip-on-ink); border-color:var(--chip-on); font-weight:700; padding:8px 20px}
+  .convertmsg{color:var(--accent); font-size:14px; font-weight:600}
+  body.fpga-open .toolbar, body.fpga-open .layout{display:none}
+  .fpga{max-width:1080px; margin:0 auto; padding:12px 14px 8px}
+  .fpga[hidden]{display:none}
+  .fpgabar{display:flex; flex-wrap:wrap; align-items:center; gap:8px 18px; margin-bottom:10px}
+  .fpgaexpr{font-family:"IBM Plex Mono",ui-monospace,monospace; font-size:16px; font-weight:600; line-height:1.5}
+  .fpgaread{margin-left:auto; font-family:"IBM Plex Mono",ui-monospace,monospace; font-size:14px; color:var(--muted)}
+  .fpga-wrap{container-type:inline-size}
+
+  /* Nexys 4 DDR board (SVG artwork) */
+  .nexys{border-radius:14px; overflow:hidden; background:#063d2c; line-height:0;
+    width:min(100%, calc((100dvh - 158px) * 10 / 9)); margin:0 auto;
+    box-shadow:var(--shadow), inset 0 0 0 1px rgba(0,0,0,.4)}
+  .nexys svg{width:100%; height:auto; display:block}
+  .nexys text{user-select:none; -webkit-user-select:none}
+  .nx-sw{cursor:pointer; outline:none}
+  .nx-sw:focus .nx-focus{stroke:#f59e0b; stroke-width:3}
+  .nx-knob{transition:transform .16s ease}
+  @media (prefers-reduced-motion: reduce){ .nx-knob{transition:none} }
+
+  @media (max-width:720px){
+    .fpga{padding:10px 8px 18px}
+    .fpgaexpr{font-size:14.5px}
+    .fpgaread{margin-left:0}
+  }
+  @media (max-width:720px){
+    .layout{grid-template-columns:minmax(0,1fr); padding:8px 10px 18px; gap:10px}
+    .toolbar{padding:10px 10px 2px}
+    .bench{order:-1}
+    .boardwrap{padding:6px; border-radius:14px}
+    .palette .cols{display:grid; grid-template-columns:1fr 1fr; gap:0 14px}
+  }
+</style>
+</head>
+<body>
+
+<div class="toolbar">
+  <div class="seg" role="group" aria-label="Tool">
+    <button id="mode-use" class="on" type="button">✋ Use</button>
+    <button id="mode-wire" type="button">Add wire</button>
+    <button id="mode-delete" type="button">Remove</button>
+  </div>
+  <button id="powerBtn" class="tbtn power on" type="button"><span class="dot"></span><span id="powerLbl">Battery ON</span></button>
+  <div class="spacer"></div>
+  <button id="undoBtn" class="tbtn" type="button">↩ Undo</button>
+  <button id="clearBtn" class="tbtn" type="button">Clear board</button>
+  <button id="saveBtn" class="tbtn" type="button">Save file</button>
+  <button id="openBtn" class="tbtn" type="button">Open file</button>
+  <input id="fileIn" type="file" accept=".json,application/json" hidden>
+</div>
+
+<div class="layout">
+  <aside class="panel palette">
+    <div class="cols">
+      <div>
+        <h2>Wire color</h2>
+        <div class="swatches" id="wireSwatches"></div>
+        <h2>Parts</h2>
+        <div class="swrow"><span class="lbl">LED</span><div class="swatches" id="ledSwatches"></div></div>
+        <button class="partbtn" id="part-resistor" type="button">Resistor <span class="sub">220Ω</span></button>
+      </div>
+      <div>
+        <h2>Gate IC</h2>
+        <div id="icList"></div>
+      </div>
+    </div>
+  </aside>
+
+  <main class="bench">
+    <div class="boardwrap">
+      <canvas id="board" width="2000" height="1384" role="img" aria-label="Breadboard">Breadboard</canvas>
+    </div>
+    <div class="convertrow">
+      <button id="convertBtn" class="tbtn convert" type="button">Convert to FPGA</button>
+      <span class="convertmsg" id="convertMsg" aria-live="polite"></span>
+    </div>
+    <noscript><p>JavaScript lagbe.</p></noscript>
+  </main>
+</div>
+
+<section class="fpga" id="fpgaView" hidden aria-label="Virtual FPGA board">
+  <div class="fpgabar">
+    <button id="fpgaBack" class="tbtn" type="button">← Back to breadboard</button>
+    <div class="fpgaexpr" id="fpgaExpr"></div>
+    <div class="fpgaread" id="fpgaRead" aria-live="polite"></div>
+  </div>
+  <div class="fpga-wrap">
+    <div class="nexys">
+      <svg id="nexysSvg" viewBox="0 0 1200 1080" role="img" aria-label="Nexys 4 DDR FPGA board">
+        <defs>
+          <linearGradient id="pcb" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0" stop-color="#0b6e50"/><stop offset=".45" stop-color="#085c43"/>
+            <stop offset="1" stop-color="#064a36"/>
+          </linearGradient>
+          <linearGradient id="silver" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0" stop-color="#eef1f4"/><stop offset=".5" stop-color="#c3c9d1"/>
+            <stop offset="1" stop-color="#8f97a2"/>
+          </linearGradient>
+          <linearGradient id="silverH" x1="0" y1="0" x2="1" y2="0">
+            <stop offset="0" stop-color="#9aa2ac"/><stop offset=".25" stop-color="#e6eaef"/>
+            <stop offset=".75" stop-color="#c9cfd7"/><stop offset="1" stop-color="#868e99"/>
+          </linearGradient>
+          <linearGradient id="blackPlastic" x1="0" y1="0" x2="1" y2="0">
+            <stop offset="0" stop-color="#3a3f47"/><stop offset=".3" stop-color="#1d2026"/>
+            <stop offset="1" stop-color="#0c0e12"/>
+          </linearGradient>
+          <linearGradient id="chipGrad" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0" stop-color="#2b2f36"/><stop offset=".55" stop-color="#191c21"/>
+            <stop offset="1" stop-color="#101216"/>
+          </linearGradient>
+          <linearGradient id="knobGrad" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0" stop-color="#6b727c"/><stop offset=".5" stop-color="#3c424b"/>
+            <stop offset="1" stop-color="#22262d"/>
+          </linearGradient>
+          <radialGradient id="redBtn" cx=".38" cy=".34" r=".85">
+            <stop offset="0" stop-color="#ff8a76"/><stop offset=".55" stop-color="#e02a16"/>
+            <stop offset="1" stop-color="#8f1309"/>
+          </radialGradient>
+          <radialGradient id="greyBtn" cx=".38" cy=".34" r=".85">
+            <stop offset="0" stop-color="#7d8590"/><stop offset=".6" stop-color="#3a4049"/>
+            <stop offset="1" stop-color="#1e2229"/>
+          </radialGradient>
+          <radialGradient id="ledOn" cx=".42" cy=".4" r=".8">
+            <stop offset="0" stop-color="#ffffff"/><stop offset=".28" stop-color="#ffd9c9"/>
+            <stop offset=".55" stop-color="#ff3b1f"/><stop offset=".85" stop-color="#e81104"/>
+            <stop offset="1" stop-color="#b30a02"/>
+          </radialGradient>
+          <radialGradient id="ledGlow" cx=".5" cy=".5" r=".5">
+            <stop offset="0" stop-color="#ff5a36" stop-opacity=".95"/>
+            <stop offset=".35" stop-color="#ff2d12" stop-opacity=".55"/>
+            <stop offset=".65" stop-color="#ff2d12" stop-opacity=".22"/>
+            <stop offset="1" stop-color="#ff2d12" stop-opacity="0"/>
+          </radialGradient>
+          <filter id="soft" x="-30%" y="-30%" width="160%" height="160%">
+            <feDropShadow dx="0" dy="3" stdDeviation="3" flood-color="#000" flood-opacity=".45"/>
+          </filter>
+        </defs>
+        <g id="nxStatic"></g>
+        <g id="nxLeds"></g>
+        <g id="nxSwitches"></g>
+      </svg>
+    </div>
+  </div>
+</section>
+
+
+<div class="backdrop" id="fileBackdrop" hidden>
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="fmTitle">
+    <h2 id="fmTitle">Save file</h2>
+    <textarea id="fmText" spellcheck="false" aria-label="Circuit file text"></textarea>
+    <p class="status" id="fmStatus"></p>
+    <div class="row">
+      <button id="fmDownload" class="tbtn primary" type="button">Download</button>
+      <button id="fmCopy" class="tbtn" type="button">Copy</button>
+      <button id="fmChoose" class="tbtn" type="button">Choose file</button>
+      <button id="fmLoad" class="tbtn primary" type="button">Load</button>
+      <div class="spacer"></div>
+      <button id="fmClose" class="tbtn" type="button">Close</button>
+    </div>
+  </div>
+</div>
+
+<script>
+"use strict";
+/* ---------- board er map ---------- */
+var COLS = 24, X0 = 86, DX = 36;
+var ROWY = { TP:150, TN:182, a:226, b:258, c:290, d:322, e:354, f:410, g:442, h:474, i:506, j:538, BN:582, BP:614 };
+function colX(c){ return X0 + (c-1)*DX; }
+
+var HOLES = [], HOLE = {};
+(function buildHoles(){
+  ["TP","TN","BN","BP"].forEach(function(r){
+    for(var c=1;c<=COLS;c++) addHole(r+c, colX(c), ROWY[r]);
+  });
+  "abcdefghij".split("").forEach(function(r){
+    for(var c=1;c<=COLS;c++) addHole(r+c, colX(c), ROWY[r]);
+  });
+  addHole("BATP", 240, 40);
+  addHole("BATN", 240, 72);
+  function addHole(id,x,y){ var h={id:id,x:x,y:y}; HOLES.push(h); HOLE[id]=h; }
+})();
+
+/* hole theke node: ek column er a-e ek node, f-j ek node, rail pura ek node */
+function nodeOf(holeId){
+  if(holeId==="BATP"||holeId==="BATN") return holeId;
+  var m = holeId.match(/^([A-Za-z]+)(\d+)$/);
+  var r = m[1], c = m[2];
+  if(r==="TP"||r==="TN"||r==="BN"||r==="BP") return r;
+  return ("abcde".indexOf(r)>=0 ? "T" : "B") + c;
+}
+function holeCol(holeId){
+  var m = holeId.match(/(\d+)$/);
+  return m ? parseInt(m[1],10) : null;
+}
+
+/* ---------- IC er pinout ---------- */
+function quadNames(yFirst){
+  if(yFirst) return {1:"1Y",2:"1A",3:"1B",4:"2Y",5:"2A",6:"2B",7:"GND",8:"3A",9:"3B",10:"3Y",11:"4A",12:"4B",13:"4Y",14:"VCC"};
+  return {1:"1A",2:"1B",3:"1Y",4:"2A",5:"2B",6:"2Y",7:"GND",8:"3Y",9:"3A",10:"3B",11:"4Y",12:"4A",13:"4B",14:"VCC"};
+}
+var QUAD_GATES = [{ins:[1,2],out:3},{ins:[4,5],out:6},{ins:[9,10],out:8},{ins:[12,13],out:11}];
+var IC_TYPES = {
+  "7408":{gate:"AND",  fn:"AND",  gates:QUAD_GATES, pins:quadNames(false)},
+  "7432":{gate:"OR",   fn:"OR",   gates:QUAD_GATES, pins:quadNames(false)},
+  "7400":{gate:"NAND", fn:"NAND", gates:QUAD_GATES, pins:quadNames(false)},
+  "7402":{gate:"NOR",  fn:"NOR",  gates:[{ins:[2,3],out:1},{ins:[5,6],out:4},{ins:[8,9],out:10},{ins:[12,13],out:11}], pins:quadNames(true)},
+  "7486":{gate:"XOR",  fn:"XOR",  gates:QUAD_GATES, pins:quadNames(false)},
+  "7404":{gate:"NOT",  fn:"NOT",
+          gates:[{ins:[1],out:2},{ins:[3],out:4},{ins:[5],out:6},{ins:[9],out:8},{ins:[11],out:10},{ins:[13],out:12}],
+          pins:{1:"1A",2:"1Y",3:"2A",4:"2Y",5:"3A",6:"3Y",7:"GND",8:"4Y",9:"4A",10:"5Y",11:"5A",12:"6Y",13:"6A",14:"VCC"}},
+  "7474":{gate:"D FF", fn:"FF", gates:[], ff:true,
+          pins:{1:"1CLR'",2:"1D",3:"1CLK",4:"1PRE'",5:"1Q",6:"1Q'",7:"GND",8:"2Q'",9:"2Q",10:"2PRE'",11:"2CLK",12:"2D",13:"2CLR'",14:"VCC"}}
+};
+/* pin kon hole e pore: pin 1-7 niche (f row), pin 14-8 upore (e row) */
+function pinHole(ic, pin){
+  var col = icCol(ic);
+  if(pin<=7) return "f"+(col+pin-1);
+  return "e"+(col+(14-pin));
+}
+
+/* ---------- state ---------- */
+var WIRE_COLORS = [
+  {name:"Lal", hex:"#dc2626"}, {name:"Kalo", hex:"#26262b"}, {name:"Holud", hex:"#eab308"},
+  {name:"Sobuj", hex:"#16a34a"}, {name:"Nil", hex:"#2563eb"}, {name:"Komola", hex:"#f97316"},
+  {name:"Beguni", hex:"#9333ea"}, {name:"Sada", hex:"#f8fafc"}
+];
+var LED_COLORS = [
+  {name:"Lal LED", hex:"#ef4444", dark:"#7f1d1d"},
+  {name:"Sobuj LED", hex:"#22c55e", dark:"#14532d"},
+  {name:"Holud LED", hex:"#facc15", dark:"#713f12"},
+  {name:"Nil LED", hex:"#38bdf8", dark:"#0c4a6e"}
+];
+
+var S = null;
+var mode = "use";          /* use | wire | delete | place-ic | place-led | place-resistor */
+var placingIC = null, wireColor = WIRE_COLORS[0], ledColor = LED_COLORS[0];
+var pending = null;
+var selected = null;
+var undoStack = [];
+var dragCand = null, dragging = null, pickedUp = null;
+var dragIcCand = null, draggingIc = null, pickedIc = null, icMove = null;
+var suppressClick = false, wireOverride = null;
+var sim = null;
+var uid = 1;
+function nid(){ return uid++; }
+
+function blankState(){
+  return { power:true, ics:[], leds:[], resistors:[], wires:[] };
+}
+S = blankState();
+
+function pushHistory(){
+  undoStack.push(JSON.stringify(S));
+  if(undoStack.length>60) undoStack.shift();
+}
+
+/* wire er ek matha sorano: drag ba click kore tule onno point e bosano */
+function wireById(id){
+  for(var i=0;i<S.wires.length;i++) if(S.wires[i].id===id) return S.wires[i];
+  return null;
+}
+function endpointAt(pt){
+  var best=null, bd=31;
+  for(var i=S.wires.length-1;i>=0;i--){
+    var w=S.wires[i];
+    ["a","b"].forEach(function(end){
+      var h=HOLE[w[end]];
+      var d=Math.sqrt((h.x-pt.x)*(h.x-pt.x)+(h.y-pt.y)*(h.y-pt.y));
+      if(d<bd){ bd=d; best={wire:w, end:end}; }
+    });
+  }
+  return best;
+}
+function validDrop(wire, end, holeId){
+  var other = end==="a" ? wire.b : wire.a;
+  if(nodeOf(holeId)===nodeOf(other)) return false;
+  return !S.wires.some(function(w){
+    return w.id!==wire.id && ((w.a===other&&w.b===holeId)||(w.b===other&&w.a===holeId));
+  });
+}
+function refreshOverride(){
+  var act = dragging || pickedUp;
+  var pt = dragging ? dragging.pt : hoverPt;
+  if(!act || !pt){ wireOverride=null; return; }
+  var w=wireById(act.wireId);
+  if(!w){ wireOverride=null; return; }
+  var snap=nearestHole(pt,46);
+  var ok = !!(snap && (snap.id===act.orig || validDrop(w,act.end,snap.id)));
+  wireOverride={id:w.id, end:act.end, hole:ok?snap.id:act.orig, pt:ok?HOLE[snap.id]:pt, valid:ok};
+}
+function cancelMove(){
+  dragCand=null; dragging=null; pickedUp=null; wireOverride=null;
+  dragIcCand=null; draggingIc=null; pickedIc=null; icMove=null;
+}
+function applyMove(act, holeId){
+  var w=wireById(act.wireId);
+  if(!w || holeId===act.orig) return false;
+  pushHistory();
+  w[act.end]=holeId;
+  selected={kind:"wire", id:w.id};
+  return true;
+}
+
+/* IC sorano: drag ba click kore tule onno column e bosano */
+function icCol(ic){ return (icMove && icMove.id===ic.id) ? icMove.col : ic.col; }
+function icById(id){
+  for(var i=0;i<S.ics.length;i++) if(S.ics[i].id===id) return S.ics[i];
+  return null;
+}
+function icBodyAt(pt){
+  for(var i=S.ics.length-1;i>=0;i--){
+    var ic=S.ics[i];
+    if(pt.x>=colX(ic.col)-20 && pt.x<=colX(ic.col+6)+20 && pt.y>=361 && pt.y<=407) return ic;
+  }
+  return null;
+}
+function icTargetCol(act, pt){
+  var centerX = pt.x - (act.grabOffset||0);
+  var start = Math.round((centerX-X0)/DX)+1-3;
+  return Math.max(1, Math.min(COLS-6, start));
+}
+function icDropValid(id, col){
+  return !S.ics.some(function(o){ return o.id!==id && col<o.col+7 && o.col<col+7; });
+}
+function refreshIcMove(){
+  var act = draggingIc || pickedIc;
+  if(!act){ icMove=null; return; }
+  var pt = draggingIc ? draggingIc.pt : hoverPt;
+  if(!pt){ icMove={id:act.id, orig:act.orig, target:act.orig, col:act.orig, valid:true}; return; }
+  var target = icTargetCol(act, pt);
+  var valid = icDropValid(act.id, target);
+  icMove = {id:act.id, orig:act.orig, target:target, col:valid?target:act.orig, valid:valid};
+}
+function applyIcMove(act, col){
+  var ic = icById(act.id);
+  if(!ic || col===act.orig) return false;
+  pushHistory();
+  ic.col = col;
+  selected = {kind:"ic", id:ic.id};
+  return true;
+}
+
+/* ---------- simulation ---------- */
+function gateEval(fn, ins){
+  var i, v;
+  if(fn==="NOT"){ return ins[0]==="X" ? "X" : (ins[0]^1); }
+  if(fn==="AND"||fn==="NAND"){
+    for(i=0;i<ins.length;i++) if(ins[i]===0) return fn==="AND"?0:1;
+    for(i=0;i<ins.length;i++) if(ins[i]==="X") return "X";
+    return fn==="AND"?1:0;
+  }
+  if(fn==="OR"||fn==="NOR"){
+    for(i=0;i<ins.length;i++) if(ins[i]===1) return fn==="OR"?1:0;
+    for(i=0;i<ins.length;i++) if(ins[i]==="X") return "X";
+    return fn==="OR"?0:1;
+  }
+  if(fn==="XOR"){
+    v=0;
+    for(i=0;i<ins.length;i++){ if(ins[i]==="X") return "X"; v^=ins[i]; }
+    return v;
+  }
+  return "X";
+}
+
+function evaluate(){
+  var parent = {};
+  function find(x){ if(parent[x]===undefined) parent[x]=x; while(parent[x]!==x){ parent[x]=parent[parent[x]]; x=parent[x]; } return x; }
+  function union(a,b){ a=find(a); b=find(b); if(a!==b) parent[a]=b; }
+  S.wires.forEach(function(w){
+    var wa=w.a, wb=w.b;
+    if(wireOverride && wireOverride.id===w.id){
+      if(wireOverride.end==="a") wa=wireOverride.hole; else wb=wireOverride.hole;
+    }
+    union(nodeOf(wa), nodeOf(wb));
+  });
+  function rootOfHole(h){ return find(nodeOf(h)); }
+
+  var values = {}, conflicts = {}, powered = {};
+
+  function valAtHole(h, vals){
+    var v = vals[rootOfHole(h)];
+    return v===undefined ? "X" : v;
+  }
+
+  function converge(){
+    var vals = {}, conf = {};
+    for(var iter=0; iter<30; iter++){
+      var drives = [];
+      if(S.power){
+        drives.push([find("BATP"),1]); drives.push([find("BATN"),0]);
+      }
+      powered = {};
+      S.ics.forEach(function(ic){
+        var t = IC_TYPES[ic.type];
+        var isPow = valAtHole(pinHole(ic,14), vals)===1 && valAtHole(pinHole(ic,7), vals)===0;
+        powered[ic.id] = isPow;
+        if(!isPow) return;
+        if(t.ff){
+          drives.push([rootOfHole(pinHole(ic,5)), ic.q[0]]);
+          drives.push([rootOfHole(pinHole(ic,6)), ic.q[0]^1]);
+          drives.push([rootOfHole(pinHole(ic,9)), ic.q[1]]);
+          drives.push([rootOfHole(pinHole(ic,8)), ic.q[1]^1]);
+        } else {
+          t.gates.forEach(function(g){
+            var ins = g.ins.map(function(p){ return valAtHole(pinHole(ic,p), vals); });
+            var out = gateEval(t.fn, ins);
+            if(out!=="X") drives.push([rootOfHole(pinHole(ic,g.out)), out]);
+          });
+        }
+      });
+      var nv = {}, nc = {};
+      drives.forEach(function(d){
+        if(nv[d[0]]===undefined) nv[d[0]] = d[1];
+        else if(nv[d[0]]!==d[1]){ nc[d[0]] = true; nv[d[0]] = "X"; }
+      });
+      for(var r=0;r<10;r++){
+        var changed=false;
+        S.resistors.forEach(function(res){
+          var ra=rootOfHole(res.a), rb=rootOfHole(res.b);
+          if(nv[ra]!==undefined && nv[ra]!=="X" && nv[rb]===undefined){ nv[rb]=nv[ra]; changed=true; }
+          else if(nv[rb]!==undefined && nv[rb]!=="X" && nv[ra]===undefined){ nv[ra]=nv[rb]; changed=true; }
+        });
+        if(!changed) break;
+      }
+      var same = JSON.stringify(nv)===JSON.stringify(vals) && JSON.stringify(nc)===JSON.stringify(conf);
+      vals = nv; conf = nc;
+      if(same) break;
+    }
+    values = vals; conflicts = conf;
+  }
+
+  converge();
+  for(var pass=0; pass<3; pass++){
+    var anyChange = false;
+    S.ics.forEach(function(ic){
+      if(!IC_TYPES[ic.type].ff || !powered[ic.id]) return;
+      [0,1].forEach(function(k){
+        var clrPin = k===0?1:13, dPin = k===0?2:12, clkPin = k===0?3:11, prePin = k===0?4:10;
+        var clr = valAtHole(pinHole(ic,clrPin), values);
+        var pre = valAtHole(pinHole(ic,prePin), values);
+        var clk = valAtHole(pinHole(ic,clkPin), values);
+        var d   = valAtHole(pinHole(ic,dPin), values);
+        var nq = null;
+        if(clr===0) nq = 0;
+        else if(pre===0) nq = 1;
+        else if(ic.prevClk[k]===0 && clk===1 && d!=="X") nq = d;
+        if(nq!==null && nq!==ic.q[k]){ ic.q[k]=nq; anyChange=true; }
+        if(clk===0||clk===1) ic.prevClk[k]=clk;
+      });
+    });
+    if(!anyChange) break;
+    converge();
+  }
+
+  return {
+    values: values, conflicts: conflicts, powered: powered,
+    valAtHole: function(h){ return valAtHole(h, values); },
+    rootOfHole: rootOfHole
+  };
+}
+
+/* ---------- board aka (Canvas 2D) ---------- */
+var canvas = document.getElementById("board");
+var ctx = canvas.getContext("2d");
+var hoverPt = null;
+
+function rr(x,y,w,h,r,fill,stroke,lw){
+  ctx.beginPath();
+  ctx.moveTo(x+r,y);
+  ctx.arcTo(x+w,y,x+w,y+h,r); ctx.arcTo(x+w,y+h,x,y+h,r);
+  ctx.arcTo(x,y+h,x,y,r); ctx.arcTo(x,y,x+w,y,r);
+  ctx.closePath();
+  if(fill){ ctx.fillStyle=fill; ctx.fill(); }
+  if(stroke){ ctx.strokeStyle=stroke; ctx.lineWidth=lw||2; ctx.stroke(); }
+}
+function circ(x,y,r,fill,stroke,lw){
+  ctx.beginPath(); ctx.arc(x,y,r,0,Math.PI*2);
+  if(fill){ ctx.fillStyle=fill; ctx.fill(); }
+  if(stroke){ ctx.strokeStyle=stroke; ctx.lineWidth=lw||2; ctx.stroke(); }
+}
+function seg(x1,y1,x2,y2,color,w){
+  ctx.beginPath(); ctx.moveTo(x1,y1); ctx.lineTo(x2,y2);
+  ctx.strokeStyle=color; ctx.lineWidth=w; ctx.lineCap="round"; ctx.stroke();
+}
+function txt(str,x,y,size,color,align,weight,mono){
+  ctx.fillStyle=color;
+  ctx.font=(weight||"400")+" "+size+"px "+(mono?"'IBM Plex Mono',ui-monospace,monospace":"'IBM Plex Sans',system-ui,sans-serif");
+  ctx.textAlign=align||"left"; ctx.textBaseline="alphabetic";
+  ctx.fillText(str,x,y);
+}
+
+/* ---------- wire: halka baka jumper, patla soft curve ---------- */
+var lastRoutes=null;
+function icSpan(ic){ var c=icCol(ic); return [colX(c)-20, colX(c+6)+20]; }
+
+/* duita point er majhe soft curve er point gula banano */
+function wireCurvePoints(a,b,seed){
+  var dx=b.x-a.x, dy=b.y-a.y;
+  var len=Math.sqrt(dx*dx+dy*dy);
+  if(len<4) return [{x:a.x,y:a.y},{x:b.x,y:b.y}];
+  var px=-dy/len, py=dx/len;
+  var mx=(a.x+b.x)/2, my=(a.y+b.y)/2;
+  var sign;
+  if(Math.abs(dy)<Math.abs(dx)*0.45 && my>318 && my<450){
+    /* IC-r strip er pasher horizontal wire strip theke dure bake */
+    var wantY = my<=384 ? -1 : 1;
+    sign = (py*wantY>=0) ? 1 : -1;
+  } else {
+    /* baki wire board er majh theke baire dike bake */
+    var dot=px*(mx-500)+py*(my-382);
+    if(Math.abs(dot)<24) sign=((seed||0)%2===0)?1:-1;
+    else sign=dot>0?1:-1;
+  }
+  /* lomba wire IC-r upor diye gele pas diye ghuriye neya */
+  var boost=0;
+  if(len>110 && my>338 && my<426 && Math.abs(px)>0.3){
+    for(var i=0;i<S.ics.length;i++){
+      var s=icSpan(S.ics[i]);
+      if(mx>s[0] && mx<s[1]){
+        var toRight=(mx-(s[0]+s[1])/2)>=0;
+        sign=(px>0?1:-1)*(toRight?1:-1);
+        var edgeDist=toRight?(s[1]-mx):(mx-s[0]);
+        boost=Math.min((edgeDist+26)/0.75,105);
+        break;
+      }
+    }
+  }
+  var bow=len*(0.15+(((seed||0)*29)%4)*0.012);
+  bow=Math.max(12,Math.min(62,bow));
+  if(boost) bow=Math.max(bow,boost);
+  if(a.y<112||b.y<112) bow=Math.min(bow,24);
+  var minY=(a.y<112||b.y<112)?24:120;
+  function ctrl(t){
+    var x=a.x+dx*t+px*sign*bow;
+    var y=a.y+dy*t+py*sign*bow;
+    return {x:Math.max(44,Math.min(956,x)), y:Math.max(minY,Math.min(652,y))};
+  }
+  var c1=ctrl(0.32), c2=ctrl(0.68), pts=[];
+  for(var k=0;k<=30;k++){
+    var t=k/30, u=1-t;
+    pts.push({
+      x:u*u*u*a.x+3*u*u*t*c1.x+3*u*t*t*c2.x+t*t*t*b.x,
+      y:u*u*u*a.y+3*u*u*t*c1.y+3*u*t*t*c2.y+t*t*t*b.y
+    });
+  }
+  return pts;
+}
+
+/* sob wire er curve ekbare banano */
+function computeRoutes(){
+  var routes={};
+  S.wires.forEach(function(w){
+    var a=HOLE[w.a], b=HOLE[w.b];
+    if(wireOverride&&wireOverride.id===w.id){
+      if(wireOverride.end==="a") a=wireOverride.pt; else b=wireOverride.pt;
+    }
+    routes[w.id]=wireCurvePoints(a,b,w.id);
+  });
+  lastRoutes=routes;
+  return routes;
+}
+
+/* wire er rong halka/garo kora */
+function shade(hex,f){
+  var n=parseInt(hex.slice(1),16);
+  var r=Math.min(255,Math.round(((n>>16)&255)*f));
+  var g=Math.min(255,Math.round(((n>>8)&255)*f));
+  var bl=Math.min(255,Math.round((n&255)*f));
+  return "rgb("+r+","+g+","+bl+")";
+}
+/* gol bend diye polyline aka */
+function tracePath(pts,ox,oy){
+  ox=ox||0; oy=oy||0;
+  ctx.beginPath();
+  ctx.moveTo(pts[0].x+ox,pts[0].y+oy);
+  for(var i=1;i<pts.length-1;i++){
+    var p=pts[i], prev=pts[i-1], next=pts[i+1];
+    var d1=Math.sqrt((p.x-prev.x)*(p.x-prev.x)+(p.y-prev.y)*(p.y-prev.y));
+    var d2=Math.sqrt((next.x-p.x)*(next.x-p.x)+(next.y-p.y)*(next.y-p.y));
+    var rad=Math.min(11,d1/2,d2/2);
+    if(rad<1.5||d1===0||d2===0){ ctx.lineTo(p.x+ox,p.y+oy); continue; }
+    var ux=(p.x-prev.x)/d1, uy=(p.y-prev.y)/d1;
+    var vx=(next.x-p.x)/d2, vy=(next.y-p.y)/d2;
+    ctx.lineTo(p.x-ux*rad+ox,p.y-uy*rad+oy);
+    ctx.quadraticCurveTo(p.x+ox,p.y+oy,p.x+vx*rad+ox,p.y+vy*rad+oy);
+  }
+  var last=pts[pts.length-1];
+  ctx.lineTo(last.x+ox,last.y+oy);
+}
+function strokePath(pts,color,w,dash,ox,oy){
+  tracePath(pts,ox,oy);
+  ctx.strokeStyle=color; ctx.lineWidth=w; ctx.lineCap="round"; ctx.lineJoin="round";
+  ctx.setLineDash(dash||[]);
+  ctx.stroke();
+  ctx.setLineDash([]);
+}
+function ledGeom(led){
+  var a=HOLE[led.a], b=HOLE[led.c];
+  var mx=(a.x+b.x)/2, my=(a.y+b.y)/2;
+  var dx=b.x-a.x, dy=b.y-a.y, dist=Math.sqrt(dx*dx+dy*dy)||1;
+  var px=-dy/dist, py=dx/dist;
+  if(py>0){ px=-px; py=-py; }
+  return {a:a, b:b, bx:mx+px*34, by:my+py*34};
+}
+function distSeg(pt,a,b){
+  var dx=b.x-a.x, dy=b.y-a.y, L=dx*dx+dy*dy;
+  var t=L ? ((pt.x-a.x)*dx+(pt.y-a.y)*dy)/L : 0;
+  t=Math.max(0,Math.min(1,t));
+  var ex=a.x+t*dx-pt.x, ey=a.y+t*dy-pt.y;
+  return Math.sqrt(ex*ex+ey*ey);
+}
+function hitTest(pt){
+  var i, g;
+  for(i=S.leds.length-1;i>=0;i--){
+    g=ledGeom(S.leds[i]);
+    var db=Math.sqrt((pt.x-g.bx)*(pt.x-g.bx)+(pt.y-g.by)*(pt.y-g.by));
+    if(db<=28 || distSeg(pt,g.a,{x:g.bx-7,y:g.by+12})<=11 || distSeg(pt,g.b,{x:g.bx+7,y:g.by+12})<=11)
+      return {kind:"led", id:S.leds[i].id};
+  }
+  for(i=S.ics.length-1;i>=0;i--){
+    var ic=S.ics[i];
+    if(pt.x>=colX(ic.col)-22 && pt.x<=colX(ic.col+6)+22 && pt.y>=356 && pt.y<=412)
+      return {kind:"ic", id:ic.id};
+  }
+  for(i=S.resistors.length-1;i>=0;i--){
+    var r=S.resistors[i];
+    if(distSeg(pt,HOLE[r.a],HOLE[r.b])<=15) return {kind:"resistor", id:r.id};
+  }
+  var routes=lastRoutes||computeRoutes();
+  for(i=S.wires.length-1;i>=0;i--){
+    var pts=routes[S.wires[i].id];
+    if(!pts) continue;
+    for(var k=0;k<pts.length-1;k++)
+      if(distSeg(pt,pts[k],pts[k+1])<=11) return {kind:"wire", id:S.wires[i].id};
+  }
+  return null;
+}
+
+function renderBoard(){
+  if(!ctx) return;
+  ctx.setTransform(2,0,0,2,0,0);
+  ctx.globalAlpha=1;
+  ctx.fillStyle="#2c3644"; ctx.fillRect(0,0,1000,692);
+
+  /* battery */
+  rr(36,18,182,68,12,"#161c24","#54657a",2);
+  rr(48,30,30,44,5,"#3d4654"); rr(84,30,30,44,5,"#3d4654");
+  txt("5V",162,48,16,"#f8fafc","center","600",true);
+  txt("BATTERY",162,66,10.5,"#aeb9c6","center","400",false);
+  seg(218,40,240,40,"#cbd5e1",5); seg(218,72,240,72,"#cbd5e1",5);
+  circ(240,40,10,"#dc2626","#7f1d1d",2); txt("+",240,45,14,"#fff","center","700");
+  circ(240,72,10,"#26262b","#000",2);    txt("−",240,77,14,"#fff","center","700");
+  if(S.power) circ(282,52,16,"rgba(34,197,94,.30)");
+  circ(282,52,9,S.power?"#22c55e":"#5b6b7a");
+  txt(S.power?"POWER ON":"POWER OFF",300,57,13,"#e2e8f0","left","600",true);
+
+  /* board er body */
+  rr(36,112,928,552,18,"#faf3df","#b7a982",2.5);
+  rr(60,368,880,28,6,"#e7dcbd");
+  seg(60,382,940,382,"#c9b98d",2);
+
+  [["TP","#dc2626"],["BP","#dc2626"],["TN","#2563eb"],["BN","#2563eb"]].forEach(function(r){
+    seg(colX(1),ROWY[r[0]],colX(COLS),ROWY[r[0]],r[1],3.5);
+  });
+  [["TP","+","#dc2626"],["TN","−","#2563eb"],["BN","−","#2563eb"],["BP","+","#dc2626"]].forEach(function(r){
+    txt(r[1],58,ROWY[r[0]]+6,17,r[2],"center","700");
+    txt(r[1],942,ROWY[r[0]]+6,17,r[2],"center","700");
+  });
+  "abcdefghij".split("").forEach(function(r){
+    txt(r,58,ROWY[r]+4,12,"#6d6046","center","600",true);
+    txt(r,942,ROWY[r]+4,12,"#6d6046","center","600",true);
+  });
+  for(var c=1;c<=COLS;c++){
+    txt(String(c),colX(c),214,10,"#7c6f4f","center","400",true);
+    txt(String(c),colX(c),562,10,"#7c6f4f","center","400",true);
+  }
+  HOLES.forEach(function(h){
+    if(h.id==="BATP"||h.id==="BATN") return;
+    circ(h.x,h.y,6.5,"#ffffff","#97865f",1.6);
+    circ(h.x,h.y,3.2,"#2e281b");
+  });
+
+  /* IC gula */
+  S.ics.forEach(function(ic){
+    var t = IC_TYPES[ic.type];
+    var moving = !!(icMove && icMove.id===ic.id && (draggingIc || pickedIc));
+    var drawCol = moving ? icMove.target : ic.col;
+    var x1=colX(drawCol), x2=colX(drawCol+6);
+    var sel = selected && selected.kind==="ic" && selected.id===ic.id;
+    function pinXY(p){ return HOLE[p<=7 ? "f"+(drawCol+p-1) : "e"+(drawCol+(14-p))]; }
+    if(moving) ctx.globalAlpha=0.88;
+    for(var p=1;p<=14;p++){
+      var h=pinXY(p);
+      seg(h.x,h.y,h.x,(p>7?366:402),"#7d8794",5);
+    }
+    if(moving) rr(x1-21,359,x2-x1+42,50,10,null,icMove.valid?"#f59e0b":"#ef4444",3);
+    else if(sel) rr(x1-21,359,x2-x1+42,50,10,null,"#f59e0b",3);
+    rr(x1-17,363,x2-x1+34,42,7,"#171b21","#000",1.5);
+    circ(x1-17,384,7,"#e7dcbd");
+    circ(x1-6,397,2.6,"#f8fafc");
+    for(var p2=1;p2<=14;p2++){
+      var h2=pinXY(p2);
+      txt(String(p2),h2.x,(p2>7?374:400),8,"#9aa7b5","center","400",true);
+    }
+    txt(ic.type+" · "+t.gate,(x1+x2)/2,390,15.5,"#ffffff","center","600",true);
+    ctx.globalAlpha=1;
+  });
+
+  /* wire gula: patla flat soft curve, halka casing thakay crossing eo alada bojha jay */
+  var routes=computeRoutes();
+  S.wires.forEach(function(w){
+    var pts=routes[w.id];
+    var a=pts[0], b=pts[pts.length-1];
+    var moving = wireOverride && wireOverride.id===w.id;
+    var sel = (selected && selected.kind==="wire" && selected.id===w.id) || moving;
+    if(sel) strokePath(pts,"rgba(245,158,11,.45)",11);
+    strokePath(pts,"rgba(74,58,32,.10)",5.2,null,1,1.5);
+    strokePath(pts,"#faf3df",6.8);
+    strokePath(pts,w.color==="#f8fafc"?"#94a3b8":shade(w.color,0.72),5.0);
+    strokePath(pts,w.color,4.2);
+    [a,b].forEach(function(p){
+      circ(p.x,p.y,5,w.color,w.color==="#f8fafc"?"#94a3b8":"rgba(0,0,0,.45)",1.1);
+      circ(p.x,p.y,1.8,"#e5e7eb","#6b7280",0.8);
+      if(sel) circ(p.x,p.y,9.5,null,"rgba(245,158,11,.9)",2.2);
+    });
+  });
+
+  /* resistor */
+  S.resistors.forEach(function(r){
+    var a=HOLE[r.a], b=HOLE[r.b];
+    var mx=(a.x+b.x)/2, my=(a.y+b.y)/2;
+    var ang=Math.atan2(b.y-a.y,b.x-a.x);
+    var sel = selected && selected.kind==="resistor" && selected.id===r.id;
+    seg(a.x,a.y,b.x,b.y,"#8a7c5c",3);
+    ctx.save(); ctx.translate(mx,my); ctx.rotate(ang);
+    if(sel) rr(-29,-13,58,26,12,null,"#f59e0b",3);
+    rr(-25,-9,50,18,9,"#dcb57e","#a07c46",1.5);
+    ctx.fillStyle="#dc2626"; ctx.fillRect(-15,-9,5,18);
+    ctx.fillStyle="#7c3aed"; ctx.fillRect(-6,-9,5,18);
+    ctx.fillStyle="#92400e"; ctx.fillRect(3,-9,5,18);
+    ctx.fillStyle="#b45309"; ctx.fillRect(14,-9,4,18);
+    ctx.restore();
+  });
+
+  /* LED */
+  S.leds.forEach(function(led){
+    var g=ledGeom(led);
+    var col = LED_COLORS.filter(function(x){return x.hex===led.color;})[0] || LED_COLORS[0];
+    var on = !!led._on;
+    var sel = selected && selected.kind==="led" && selected.id===led.id;
+    seg(g.a.x,g.a.y,g.bx-7,g.by+12,"#6b7280",3.5);
+    seg(g.b.x,g.b.y,g.bx+7,g.by+12,"#6b7280",3.5);
+    if(on){
+      var halo=ctx.createRadialGradient(g.bx,g.by,4,g.bx,g.by,62);
+      halo.addColorStop(0,"rgba(255,255,255,.9)");
+      halo.addColorStop(0.3,col.hex);
+      halo.addColorStop(1,"rgba(255,255,255,0)");
+      ctx.globalAlpha=0.75;
+      circ(g.bx,g.by,62,halo); ctx.globalAlpha=1;
+      circ(g.bx,g.by,28,"rgba(255,255,255,.5)");
+    }
+    if(sel) circ(g.bx,g.by,24,null,"#f59e0b",3);
+    circ(g.bx,g.by,19,on?col.hex:col.dark,"rgba(0,0,0,.45)",1.5);
+    if(on) circ(g.bx,g.by,10,"rgba(255,255,255,.75)");
+    circ(g.bx-6,g.by-7,5,on?"rgba(255,255,255,1)":"rgba(255,255,255,.35)");
+    txt("+",g.a.x-11,g.a.y-9,14,"#dc2626","left","700");
+  });
+
+  if(pending){
+    var ph=HOLE[pending];
+    circ(ph.x,ph.y,13,null,"#f59e0b",3);
+    circ(ph.x,ph.y,4.5,"#f59e0b");
+  }
+
+  if(hoverPt){
+    var hole = nearestHole(hoverPt, 40);
+    if(mode==="place-ic" && hole && holeCol(hole.id)!==null){
+      var start = Math.max(1, Math.min(COLS-6, holeCol(hole.id)-3));
+      var gx1=colX(start), gx2=colX(start+6);
+      ctx.globalAlpha=0.5;
+      rr(gx1-17,363,gx2-gx1+34,42,7,"#171b21");
+      ctx.globalAlpha=1;
+      txt(placingIC+" · "+IC_TYPES[placingIC].gate,(gx1+gx2)/2,390,15.5,"#fff","center","600",true);
+    }
+    if(hole && mode!=="use" && mode!=="delete")
+      circ(hole.x,hole.y,12,null,"rgba(245,158,11,.95)",2.5);
+    if(pending && HOLE[pending] && !pickedUp && !dragging){
+      if(mode==="wire"){
+        var ppts=wireCurvePoints(HOLE[pending],hoverPt,0);
+        ctx.globalAlpha=0.55; strokePath(ppts,"#faf3df",6.6); ctx.globalAlpha=1;
+        ctx.globalAlpha=0.9; strokePath(ppts,wireColor.hex,4.0,[9,6]); ctx.globalAlpha=1;
+      } else {
+        ctx.globalAlpha=0.8;
+        strokePath([HOLE[pending],hoverPt],"#f59e0b",3.5,[7,6]);
+        ctx.globalAlpha=1;
+      }
+    }
+  }
+  if(wireOverride){
+    var mc = wireOverride.valid ? "#f59e0b" : "#ef4444";
+    circ(wireOverride.pt.x, wireOverride.pt.y, 13, null, mc, 3);
+    circ(wireOverride.pt.x, wireOverride.pt.y, 4.5, mc);
+  } else if(hoverPt && !pickedIc && !draggingIc && (mode==="use" || mode==="wire") && !icBodyAt(hoverPt)){
+    var hep = endpointAt(hoverPt);
+    if(hep){
+      var hh = HOLE[hep.wire[hep.end]];
+      circ(hh.x, hh.y, 12, null, "#f59e0b", 3);
+      circ(hh.x, hh.y, 4.5, "#f59e0b");
+    }
+  }
+}
+
+function renderChrome(){
+  ["use","wire","delete"].forEach(function(m){
+    document.getElementById("mode-"+m).classList.toggle("on", mode===m);
+  });
+  var pb = document.getElementById("powerBtn");
+  pb.classList.toggle("on", S.power);
+  document.getElementById("powerLbl").textContent = S.power ? "Battery ON" : "Battery OFF";
+  document.querySelectorAll("#wireSwatches .sw").forEach(function(el){
+    el.classList.toggle("on", mode==="wire" && el.dataset.hex===wireColor.hex);
+  });
+  document.querySelectorAll("#ledSwatches .sw").forEach(function(el){
+    el.classList.toggle("on", mode==="place-led" && el.dataset.hex===ledColor.hex);
+  });
+  document.querySelectorAll("#icList .icbtn").forEach(function(el){
+    el.classList.toggle("on", mode==="place-ic" && el.dataset.type===placingIC);
+  });
+  document.getElementById("part-resistor").classList.toggle("on", mode==="place-resistor");
+}
+
+function renderAll(){
+  refreshOverride();
+  refreshIcMove();
+  sim = evaluate();
+  S.leds.forEach(function(led){
+    led._on = !!(S.power && sim.valAtHole(led.a)===1 && sim.valAtHole(led.c)===0
+             && !sim.conflicts[sim.rootOfHole(led.a)] && !sim.conflicts[sim.rootOfHole(led.c)]);
+  });
+  renderBoard();
+  renderChrome();
+}
+
+function setMode(m){
+  mode = m; pending = null; cancelMove();
+  renderAll();
+}
+function setModeSilent(m){ mode=m; pending=null; cancelMove(); }
+
+/* ---------- component sorano ---------- */
+function deleteComp(kind, id){
+  if(kind==="wire" && ((pickedUp&&pickedUp.wireId===id)||(dragging&&dragging.wireId===id))) cancelMove();
+  if(kind==="ic" && ((pickedIc&&pickedIc.id===id)||(draggingIc&&draggingIc.id===id))) cancelMove();
+  pushHistory();
+  if(kind==="ic") S.ics = S.ics.filter(function(x){return x.id!==id;});
+  else if(kind==="led") S.leds = S.leds.filter(function(x){return x.id!==id;});
+  else if(kind==="resistor") S.resistors = S.resistors.filter(function(x){return x.id!==id;});
+  else if(kind==="wire") S.wires = S.wires.filter(function(x){return x.id!==id;});
+  if(selected && selected.kind===kind && selected.id===id) selected = null;
+  renderAll();
+}
+function deleteSelected(){ if(selected) deleteComp(selected.kind, selected.id); }
+
+function freeICStart(preferred){
+  var starts=[];
+  for(var s=1;s<=COLS-6;s++) starts.push(s);
+  starts.sort(function(a,b){ return Math.abs(a-preferred)-Math.abs(b-preferred); });
+  for(var i=0;i<starts.length;i++){
+    var st=starts[i];
+    var overlap=S.ics.some(function(ic){ return st<ic.col+7 && ic.col<st+7; });
+    if(!overlap) return st;
+  }
+  return null;
+}
+
+/* ---------- board e click ---------- */
+function canvasPoint(evt){
+  var rect = canvas.getBoundingClientRect();
+  return {
+    x: (evt.clientX-rect.left) * 1000/rect.width,
+    y: (evt.clientY-rect.top) * 692/rect.height
+  };
+}
+function nearestHole(pt, maxDist){
+  var best=null, bd=1e9;
+  HOLES.forEach(function(h){
+    var d=(h.x-pt.x)*(h.x-pt.x)+(h.y-pt.y)*(h.y-pt.y);
+    if(d<bd){ bd=d; best=h; }
+  });
+  return Math.sqrt(bd) <= (maxDist||34) ? best : null;
+}
+
+canvas.addEventListener("click", function(evt){
+  var pt = canvasPoint(evt);
+  if(suppressClick){ suppressClick=false; return; }
+  if(pickedUp){
+    var act=pickedUp; pickedUp=null;
+    var snap=nearestHole(pt,46);
+    var pw=wireById(act.wireId);
+    if(pw && snap && snap.id!==act.orig && validDrop(pw,act.end,snap.id)) applyMove(act,snap.id);
+    else if(pw) selected={kind:"wire", id:pw.id};
+    renderAll();
+    return;
+  }
+  if(pickedIc){
+    var iact=pickedIc; pickedIc=null;
+    var icol=icTargetCol(iact, pt);
+    if(icol!==iact.orig && icDropValid(iact.id, icol)) applyIcMove(iact, icol);
+    else selected={kind:"ic", id:iact.id};
+    renderAll();
+    return;
+  }
+  var hit = hitTest(pt);
+  var hole = nearestHole(pt);
+
+  if(mode==="delete"){
+    if(hit) deleteComp(hit.kind, hit.id);
+    return;
+  }
+
+  if(mode==="use"){
+    var bodyIc = icBodyAt(pt);
+    if(bodyIc){
+      pickedIc = {id:bodyIc.id, orig:bodyIc.col, grabOffset:pt.x-colX(bodyIc.col+3)};
+      selected = {kind:"ic", id:bodyIc.id};
+      renderAll();
+      return;
+    }
+    var ep = endpointAt(pt);
+    if(ep){
+      pickedUp = {wireId:ep.wire.id, end:ep.end, orig:ep.wire[ep.end]};
+      selected = {kind:"wire", id:ep.wire.id};
+      renderAll();
+      return;
+    }
+    selected = hit ? {kind:hit.kind, id:hit.id} : null;
+    renderAll();
+    return;
+  }
+
+  if(mode==="place-ic"){
+    var clickCol = Math.max(1, Math.min(COLS, Math.round((pt.x-X0)/DX)+1));
+    var wantStart = Math.max(1, Math.min(COLS-6, clickCol-3));
+    var start = freeICStart(wantStart);
+    if(start===null) return;
+    pushHistory();
+    var newIC = {id:nid(), type:placingIC, col:start, q:[0,0], prevClk:[0,0]};
+    S.ics.push(newIC);
+    selected = {kind:"ic", id:newIC.id};
+    setModeSilent("use");
+    renderAll();
+    return;
+  }
+
+  if(!hole) return;
+
+  if(mode==="wire"){
+    if(!pending){ pending=hole.id; renderAll(); return; }
+    if(nodeOf(pending)===nodeOf(hole.id)){ pending=null; renderAll(); return; }
+    var dup = S.wires.some(function(w){
+      return (w.a===pending&&w.b===hole.id)||(w.b===pending&&w.a===hole.id);
+    });
+    if(dup){ pending=null; renderAll(); return; }
+    pushHistory();
+    S.wires.push({id:nid(), a:pending, b:hole.id, color:wireColor.hex});
+    pending=null;
+    renderAll();
+    return;
+  }
+
+  if(mode==="place-led" || mode==="place-resistor"){
+    if(hole.id==="BATP"||hole.id==="BATN") return;
+    if(!pending){ pending=hole.id; renderAll(); return; }
+    if(nodeOf(pending)===nodeOf(hole.id)){ pending=null; renderAll(); return; }
+    pushHistory();
+    if(mode==="place-led"){
+      var led={id:nid(), a:pending, c:hole.id, color:ledColor.hex};
+      S.leds.push(led); selected={kind:"led", id:led.id};
+    } else {
+      var res={id:nid(), a:pending, b:hole.id};
+      S.resistors.push(res); selected={kind:"resistor", id:res.id};
+    }
+    pending=null; setModeSilent("use");
+    renderAll();
+    return;
+  }
+});
+
+canvas.addEventListener("pointerdown", function(evt){
+  var pt = canvasPoint(evt);
+  hoverPt = pt;
+  if(pickedUp || dragging || pickedIc || draggingIc) return;
+  if(mode!=="use" && mode!=="wire") return;
+  var bodyIc = icBodyAt(pt);
+  if(bodyIc){
+    dragIcCand = {id:bodyIc.id, orig:bodyIc.col, grabOffset:pt.x-colX(bodyIc.col+3), startPt:pt};
+    if(canvas.setPointerCapture){ try{ canvas.setPointerCapture(evt.pointerId); }catch(e){} }
+    return;
+  }
+  var ep = endpointAt(pt);
+  if(ep){
+    dragCand = {wireId:ep.wire.id, end:ep.end, orig:ep.wire[ep.end], startPt:pt};
+    if(canvas.setPointerCapture){ try{ canvas.setPointerCapture(evt.pointerId); }catch(e){} }
+  }
+});
+var hoverQueued = false;
+canvas.addEventListener("pointermove", function(evt){
+  var pt = canvasPoint(evt);
+  hoverPt = pt;
+  if(dragCand && !dragging){
+    var dx=pt.x-dragCand.startPt.x, dy=pt.y-dragCand.startPt.y;
+    if(dx*dx+dy*dy>196){
+      dragging = {wireId:dragCand.wireId, end:dragCand.end, orig:dragCand.orig, pt:pt};
+      dragCand = null; pending = null;
+      selected = {kind:"wire", id:dragging.wireId};
+    }
+  }
+  if(dragging) dragging.pt = pt;
+  if(dragIcCand && !draggingIc){
+    var idx=pt.x-dragIcCand.startPt.x, idy=pt.y-dragIcCand.startPt.y;
+    if(idx*idx+idy*idy>196){
+      draggingIc = {id:dragIcCand.id, orig:dragIcCand.orig, grabOffset:dragIcCand.grabOffset, pt:pt};
+      dragIcCand = null; pending = null;
+      selected = {kind:"ic", id:draggingIc.id};
+    }
+  }
+  if(draggingIc) draggingIc.pt = pt;
+  canvas.style.cursor = (dragging || draggingIc) ? "grabbing" :
+    ((mode==="use"||mode==="wire") && (icBodyAt(pt) || endpointAt(pt)) ? "grab" : "");
+  if(hoverQueued || !sim) return;
+  hoverQueued = true;
+  requestAnimationFrame(function(){
+    hoverQueued = false;
+    if(!sim) return;
+    if(dragging || pickedUp || draggingIc || pickedIc) renderAll(); else renderBoard();
+  });
+});
+canvas.addEventListener("pointerup", function(evt){
+  var pt = canvasPoint(evt);
+  hoverPt = pt;
+  dragCand = null; dragIcCand = null;
+  if(draggingIc){
+    var iact = draggingIc; draggingIc = null;
+    var icol = icTargetCol(iact, pt);
+    if(icol!==iact.orig && icDropValid(iact.id, icol)) applyIcMove(iact, icol);
+    else selected = {kind:"ic", id:iact.id};
+    suppressClick = true;
+    setTimeout(function(){ suppressClick=false; }, 400);
+    renderAll();
+    return;
+  }
+  if(!dragging) return;
+  var act = dragging; dragging = null;
+  var snap = nearestHole(pt,46);
+  var w = wireById(act.wireId);
+  if(w && snap && snap.id!==act.orig && validDrop(w,act.end,snap.id)) applyMove(act,snap.id);
+  else if(w) selected = {kind:"wire", id:w.id};
+  suppressClick = true;
+  setTimeout(function(){ suppressClick=false; }, 400);
+  renderAll();
+});
+canvas.addEventListener("pointercancel", function(){
+  dragCand = null; dragIcCand = null;
+  if(dragging || draggingIc){ dragging=null; draggingIc=null; renderAll(); }
+});
+canvas.addEventListener("pointerleave", function(){
+  if(dragging || draggingIc) return;
+  hoverPt = null;
+  canvas.style.cursor = "";
+  if(sim){ if(pickedUp || pickedIc) renderAll(); else renderBoard(); }
+});
+document.addEventListener("keydown", function(evt){
+  var tag = evt.target && evt.target.tagName;
+  if(tag==="TEXTAREA" || tag==="INPUT"){
+    if(evt.key==="Escape") closeFileModal();
+    return;
+  }
+  if(evt.key==="Escape"){
+    if(!document.getElementById("fileBackdrop").hidden){ closeFileModal(); return; }
+    if(pickedUp||dragging||pickedIc||draggingIc){ cancelMove(); renderAll(); } else { pending=null; setMode("use"); }
+  }
+  if(fpgaOpen){
+    if(evt.key==="Escape") closeFpga();
+    return;
+  }
+  if((evt.key==="Delete"||evt.key==="Backspace") && selected && mode==="use") deleteSelected();
+});
+
+/* ---------- palette ---------- */
+var wireBox=document.getElementById("wireSwatches");
+WIRE_COLORS.forEach(function(c){
+  var b=document.createElement("button");
+  b.type="button"; b.className="sw"; b.style.background=c.hex; b.dataset.hex=c.hex;
+  b.setAttribute("aria-label", c.name+" wire");
+  b.addEventListener("click", function(){ wireColor=c; setMode("wire"); });
+  wireBox.appendChild(b);
+});
+var ledBox=document.getElementById("ledSwatches");
+LED_COLORS.forEach(function(c){
+  var b=document.createElement("button");
+  b.type="button"; b.className="sw"; b.style.background=c.hex; b.dataset.hex=c.hex;
+  b.setAttribute("aria-label", c.name);
+  b.addEventListener("click", function(){ ledColor=c; setMode("place-led"); });
+  ledBox.appendChild(b);
+});
+var icBox=document.getElementById("icList");
+Object.keys(IC_TYPES).forEach(function(type){
+  var t=IC_TYPES[type];
+  var b=document.createElement("button");
+  b.type="button"; b.className="icbtn"; b.dataset.type=type;
+  b.innerHTML='<span class="num">'+type+'</span><span class="gate">'+t.gate+'</span>';
+  b.addEventListener("click", function(){
+    placingIC=type;
+    setMode("place-ic");
+  });
+  icBox.appendChild(b);
+});
+document.getElementById("part-resistor").addEventListener("click", function(){ setMode("place-resistor"); });
+["use","wire","delete"].forEach(function(m){
+  document.getElementById("mode-"+m).addEventListener("click", function(){ setMode(m); });
+});
+
+/* ---------- toolbar ---------- */
+document.getElementById("powerBtn").addEventListener("click", function(){
+  pushHistory(); S.power=!S.power; renderAll();
+});
+document.getElementById("undoBtn").addEventListener("click", function(){
+  if(!undoStack.length) return;
+  S = JSON.parse(undoStack.pop());
+  cancelMove(); selected=null; pending=null; mode="use";
+  renderAll();
+});
+document.getElementById("clearBtn").addEventListener("click", function(){
+  pushHistory();
+  S = blankState(); cancelMove(); selected=null; pending=null; mode="use";
+  renderAll();
+});
+/* ---------- save / open ---------- */
+/* app er bhitore blob download atke jete pare, tai dialog e Download + Copy duitai thake */
+var fileIn=document.getElementById("fileIn");
+var fmBackdrop=document.getElementById("fileBackdrop");
+var fmTitle=document.getElementById("fmTitle");
+var fmText=document.getElementById("fmText");
+var fmStatus=document.getElementById("fmStatus");
+var fmDownload=document.getElementById("fmDownload");
+var fmCopy=document.getElementById("fmCopy");
+var fmChoose=document.getElementById("fmChoose");
+var fmLoad=document.getElementById("fmLoad");
+
+function circuitText(){
+  var data=JSON.parse(JSON.stringify(S));
+  (data.leds||[]).forEach(function(led){ delete led._on; });
+  return JSON.stringify(data,null,2);
+}
+function openFileModal(save){
+  fmTitle.textContent = save ? "Save file" : "Open file";
+  fmText.value = save ? circuitText() : "";
+  fmText.readOnly = save;
+  fmText.placeholder = save ? "" : "Paste saved circuit text here";
+  fmStatus.textContent = save ? "Download na hole Copy kore rekhe dao." : "";
+  fmDownload.hidden = !save;
+  fmCopy.hidden = !save;
+  fmChoose.hidden = save;
+  fmLoad.hidden = save;
+  fmBackdrop.hidden = false;
+  if(save) fmDownload.focus(); else fmChoose.focus();
+}
+function closeFileModal(){ fmBackdrop.hidden = true; }
+
+document.getElementById("saveBtn").addEventListener("click", function(){ openFileModal(true); });
+document.getElementById("openBtn").addEventListener("click", function(){ openFileModal(false); });
+document.getElementById("fmClose").addEventListener("click", closeFileModal);
+fmBackdrop.addEventListener("click", function(evt){
+  if(evt.target===fmBackdrop) closeFileModal();
+});
+
+fmDownload.addEventListener("click", function(){
+  var text=circuitText();
+  fmText.value=text;
+  var blob=new Blob([text],{type:"application/json"});
+  var url=URL.createObjectURL(blob);
+  var a=document.createElement("a");
+  a.href=url;
+  a.download="breadboard-circuit.json";
+  a.style.display="none";
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  setTimeout(function(){ URL.revokeObjectURL(url); }, 4000);
+  fmStatus.textContent="Download shuru hoise. File na ashle Copy kore rekhe dao.";
+});
+
+fmCopy.addEventListener("click", function(){
+  var text=circuitText();
+  fmText.value=text;
+  function done(){ fmStatus.textContent="Copy hoise. Open file e paste korei khola jabe."; }
+  function fallback(){
+    fmText.focus();
+    fmText.select();
+    try{
+      if(document.execCommand("copy")){ done(); return; }
+    }catch(e){}
+    fmStatus.textContent="Text ta select kore nije copy kore nao.";
+  }
+  if(navigator.clipboard && navigator.clipboard.writeText){
+    navigator.clipboard.writeText(text).then(done, fallback);
+  } else fallback();
+});
+
+function loadFromText(txt){
+  try{
+    var data=JSON.parse(txt);
+    if(!data || !Array.isArray(data.ics) || !Array.isArray(data.wires)) throw new Error("bad");
+    if(!Array.isArray(data.leds)) data.leds=[];
+    if(!Array.isArray(data.resistors)) data.resistors=[];
+    pushHistory();
+    S=Object.assign(blankState(), data);
+    if(Array.isArray(data.switches)){
+      data.switches.forEach(function(sw){
+        if(!HOLE[sw.hole]) return;
+        var col=holeCol(sw.hole), top="abcde".indexOf(sw.hole.charAt(0))>=0;
+        var rail = sw.val===1 ? (top?"TP":"BP")+col : (top?"TN":"BN")+col;
+        S.wires.push({id:nid(), a:sw.hole, b:rail, color:sw.val===1?"#dc2626":"#26262b"});
+      });
+      delete S.switches;
+    }
+    S.ics.forEach(function(ic){ if(!ic.q) ic.q=[0,0]; if(!ic.prevClk) ic.prevClk=[0,0]; });
+    [S.ics,S.leds,S.resistors,S.wires].forEach(function(arr){
+      (arr||[]).forEach(function(x){ if(x.id>=uid) uid=x.id+1; });
+    });
+    cancelMove(); selected=null; pending=null; mode="use";
+    renderAll();
+    return true;
+  }catch(e){ return false; }
+}
+
+fmChoose.addEventListener("click", function(){ fileIn.click(); });
+fmLoad.addEventListener("click", function(){
+  if(loadFromText(fmText.value)) closeFileModal();
+  else fmStatus.textContent="Ei text ta pora gelo na. Thik moto paste hoise kina dekho.";
+});
+fileIn.addEventListener("change", function(){
+  var f=fileIn.files[0];
+  if(!f) return;
+  f.text().then(function(txt){
+    if(loadFromText(txt)) closeFileModal();
+    else fmStatus.textContent="Ei file ta pora gelo na.";
+    fileIn.value="";
+  }, function(){
+    fmStatus.textContent="Ei file ta pora gelo na.";
+    fileIn.value="";
+  });
+});
+
+/* ---------- Convert to FPGA ---------- */
+/* rail / battery terminal node kina */
+function isRailNode(n){
+  return n==="TP"||n==="TN"||n==="BN"||n==="BP"||n==="BATP"||n==="BATN";
+}
+function makeDSU(){
+  var parent={};
+  function find(x){
+    if(parent[x]===undefined) parent[x]=x;
+    while(parent[x]!==x){ parent[x]=parent[parent[x]]; x=parent[x]; }
+    return x;
+  }
+  return { find:find, union:function(a,b){ a=find(a); b=find(b); if(a!==b) parent[a]=b; } };
+}
+/* prottek rail er man: battery lagano thakle seta, na hole rail er lebel (+ = 1, - = 0) */
+function railSupplyValues(){
+  var dsu=makeDSU(), rails=["TP","BP","TN","BN","BATP","BATN"];
+  S.wires.forEach(function(w){
+    var na=nodeOf(w.a), nb=nodeOf(w.b);
+    if(isRailNode(na)&&isRailNode(nb)) dsu.union(na,nb);
+  });
+  var comp={};
+  rails.forEach(function(r){
+    var root=dsu.find(r);
+    comp[root]=comp[root]||[];
+    comp[root].push(r);
+  });
+  var val={};
+  Object.keys(comp).forEach(function(root){
+    var m=comp[root];
+    var hasP=m.indexOf("BATP")>=0, hasN=m.indexOf("BATN")>=0;
+    var plus=m.indexOf("TP")>=0||m.indexOf("BP")>=0;
+    var minus=m.indexOf("TN")>=0||m.indexOf("BN")>=0;
+    var v=null;
+    if(hasP&&!hasN) v=1;
+    else if(hasN&&!hasP) v=0;
+    else if(!hasP&&!hasN&&plus&&!minus) v=1;
+    else if(!hasP&&!hasN&&minus&&!plus) v=0;
+    m.forEach(function(r){ val[r]=v; });
+  });
+  return val;
+}
+/* ekta input combination diye circuit chaliye LED gula on/off kina */
+function evalCombo(vars, combo, railVal){
+  var dsu=makeDSU();
+  S.wires.forEach(function(w){ dsu.union(nodeOf(w.a), nodeOf(w.b)); });
+  var override={};
+  vars.forEach(function(v,i){
+    v.pins.forEach(function(p){ override[p.icId+":"+p.pin]=combo[i]; });
+  });
+  function rootHole(h){ return dsu.find(nodeOf(h)); }
+  function valPin(ic,p,vals){
+    var o=override[ic.id+":"+p];
+    if(o!==undefined) return o;
+    var v=vals[rootHole(pinHole(ic,p))];
+    return v===undefined ? "X" : v;
+  }
+  var values={}, conflicts={};
+  for(var iter=0; iter<30; iter++){
+    var drives=[];
+    ["TP","BP","TN","BN","BATP","BATN"].forEach(function(r){
+      if(railVal[r]!==null && railVal[r]!==undefined) drives.push([dsu.find(r), railVal[r]]);
+    });
+    S.ics.forEach(function(ic){
+      var t=IC_TYPES[ic.type];
+      if(t.ff) return;
+      var isPow = valPin(ic,14,values)===1 && valPin(ic,7,values)===0;
+      if(!isPow) return;
+      t.gates.forEach(function(g){
+        var ins=g.ins.map(function(p){ return valPin(ic,p,values); });
+        var out=gateEval(t.fn, ins);
+        if(out!=="X") drives.push([rootHole(pinHole(ic,g.out)), out]);
+      });
+    });
+    var nv={}, nc={};
+    drives.forEach(function(d){
+      if(nv[d[0]]===undefined) nv[d[0]]=d[1];
+      else if(nv[d[0]]!==d[1]){ nc[d[0]]=true; nv[d[0]]="X"; }
+    });
+    for(var r2=0;r2<10;r2++){
+      var changed=false;
+      S.resistors.forEach(function(res){
+        var ra=rootHole(res.a), rb=rootHole(res.b);
+        if(nv[ra]!==undefined && nv[ra]!=="X" && nv[rb]===undefined){ nv[rb]=nv[ra]; changed=true; }
+        else if(nv[rb]!==undefined && nv[rb]!=="X" && nv[ra]===undefined){ nv[ra]=nv[rb]; changed=true; }
+      });
+      if(!changed) break;
+    }
+    var same = JSON.stringify(nv)===JSON.stringify(values) && JSON.stringify(nc)===JSON.stringify(conflicts);
+    values=nv; conflicts=nc;
+    if(same) break;
+  }
+  return S.leds.map(function(led){
+    return !!(values[rootHole(led.a)]===1 && values[rootHole(led.c)]===0
+      && !conflicts[rootHole(led.a)] && !conflicts[rootHole(led.c)]);
+  });
+}
+/* breadboard circuit theke input variable, truth table ar expression ber kora */
+function extractFunction(){
+  if(!S.leds.length) return {error:"No LED / input found"};
+  if(S.ics.some(function(ic){ return IC_TYPES[ic.type].ff; }))
+    return {error:"7474 flip-flop cannot convert"};
+  var railVal=railSupplyValues();
+  /* rail bad diye baki node gulor component: ek rail e alada wire e lagano
+     input gula alada variable, nijera wire diye jora thakle ek variable */
+  var dsu=makeDSU();
+  S.wires.forEach(function(w){
+    var na=nodeOf(w.a), nb=nodeOf(w.b);
+    if(!isRailNode(na)&&!isRailNode(nb)) dsu.union(na,nb);
+  });
+  var compSupply={};
+  S.wires.forEach(function(w){
+    var na=nodeOf(w.a), nb=nodeOf(w.b);
+    [[na,nb],[nb,na]].forEach(function(pair){
+      if(isRailNode(pair[0])||!isRailNode(pair[1])) return;
+      var v=railVal[pair[1]];
+      if(v===null||v===undefined) return;
+      var root=dsu.find(pair[0]);
+      compSupply[root]=compSupply[root]||{};
+      compSupply[root][v]=true;
+    });
+  });
+  var vars=[], varByRoot={};
+  S.ics.forEach(function(ic){
+    var ins=[];
+    IC_TYPES[ic.type].gates.forEach(function(g){
+      g.ins.forEach(function(p){ ins.push(p); });
+    });
+    ins.sort(function(a,b){ return a-b; });
+    ins.forEach(function(p){
+      var root=dsu.find(nodeOf(pinHole(ic,p)));
+      var sup=compSupply[root];
+      if(!sup) return;
+      var has0=!!sup[0], has1=!!sup[1];
+      if(has0===has1) return;
+      if(varByRoot[root]){ varByRoot[root].pins.push({icId:ic.id, pin:p}); return; }
+      var v={ name:String.fromCharCode(65+vars.length), init:has1?1:0,
+              pins:[{icId:ic.id, pin:p}] };
+      vars.push(v);
+      varByRoot[root]=v;
+    });
+  });
+  if(!vars.length) return {error:"No LED / input found"};
+  if(vars.length>8) return {error:"Too many inputs (max 8)"};
+  var n=vars.length, table=[];
+  for(var mask=0; mask<(1<<n); mask++){
+    var combo=vars.map(function(v,i){ return (mask>>(n-1-i))&1; });
+    table.push(evalCombo(vars, combo, railVal));
+  }
+  var outputs=S.leds.map(function(led,j){
+    return { label:(S.leds.length===1 ? "Y" : "Y"+(j+1)), expr:"" };
+  });
+  /* Quine-McCluskey: truth table theke exact minimal sum-of-products.
+     Verify na mille expression dekhano hobe na (khali string). */
+  function minimizeExpr(ones){
+    if(!ones.length) return "0";
+    if(ones.length===table.length) return "1";
+    var terms=ones.map(function(m){ return {v:m,d:0,covers:[m]}; });
+    var primes=[];
+    while(terms.length){
+      var used={}, next=[], seen={};
+      for(var a=0;a<terms.length;a++) for(var b=a+1;b<terms.length;b++){
+        var t1=terms[a], t2=terms[b];
+        if(t1.d!==t2.d) continue;
+        var diff=t1.v^t2.v;
+        if(diff && (diff&(diff-1))===0){
+          used[a]=used[b]=true;
+          var nt={v:t1.v&~diff, d:t1.d|diff, covers:t1.covers.concat(t2.covers)};
+          var key=nt.v+"/"+nt.d;
+          if(!seen[key]){ seen[key]=true; next.push(nt); }
+        }
+      }
+      terms.forEach(function(t,i){ if(!used[i]) primes.push(t); });
+      terms=next;
+    }
+    function litCount(t){
+      var c=0;
+      for(var i=0;i<n;i++) if(!((t.d>>(n-1-i))&1)) c++;
+      return c;
+    }
+    /* exact cover: essential prime age, baki branch-and-bound */
+    var uncovered={}, chosen=[];
+    ones.forEach(function(m){ uncovered[m]=true; });
+    var pool=primes.slice();
+    var progress=true;
+    while(progress){
+      progress=false;
+      var rest=Object.keys(uncovered).map(Number);
+      for(var ri=0;ri<rest.length;ri++){
+        var m2=rest[ri];
+        var covering=pool.filter(function(t){ return t.covers.indexOf(m2)>=0; });
+        if(covering.length===1){
+          var ess=covering[0];
+          chosen.push(ess);
+          ess.covers.forEach(function(c){ delete uncovered[c]; });
+          pool=pool.filter(function(t){ return t!==ess; });
+          progress=true;
+          break;
+        }
+      }
+    }
+    var best=null, nodes=0;
+    function search(unc,sel){
+      if(++nodes>200000) return;
+      var rest2=Object.keys(unc).map(Number);
+      if(!rest2.length){
+        var lits=sel.reduce(function(s,t){ return s+litCount(t); },0);
+        if(!best || sel.length<best.sel.length ||
+           (sel.length===best.sel.length && lits<best.lits))
+          best={sel:sel.slice(),lits:lits};
+        return;
+      }
+      if(best && sel.length>=best.sel.length) return;
+      var m3=rest2[0];
+      pool.filter(function(t){ return t.covers.indexOf(m3)>=0; })
+        .sort(function(x,y){ return litCount(x)-litCount(y); })
+        .forEach(function(t){
+          var unc2=Object.assign({},unc);
+          t.covers.forEach(function(c){ delete unc2[c]; });
+          sel.push(t); search(unc2,sel); sel.pop();
+        });
+    }
+    if(Object.keys(uncovered).length) search(uncovered,[]);
+    if(!best && Object.keys(uncovered).length) return null;
+    var finalTerms=chosen.concat(best?best.sel:[]);
+    /* verify: prottek combination e expression truth table er sathe milte hobe */
+    for(var mask2=0;mask2<table.length;mask2++){
+      var val=finalTerms.some(function(t){
+        return (mask2 & ~t.d)===t.v;
+      })?1:0;
+      if(val!==(ones.indexOf(mask2)>=0?1:0)) return null;
+    }
+    function termStr(t){
+      var str="";
+      vars.forEach(function(vr,i){
+        if((t.d>>(n-1-i))&1) return;
+        str+=((t.v>>(n-1-i))&1)?vr.name:vr.name+"'";
+      });
+      return str||"1";
+    }
+    function firstVar(t){
+      for(var i=0;i<n;i++) if(!((t.d>>(n-1-i))&1)) return i;
+      return n;
+    }
+    function complCount(t){
+      var c=0;
+      for(var i=0;i<n;i++)
+        if(!((t.d>>(n-1-i))&1) && !((t.v>>(n-1-i))&1)) c++;
+      return c;
+    }
+    finalTerms.sort(function(x,y){
+      return litCount(x)-litCount(y) || firstVar(x)-firstVar(y) ||
+        complCount(x)-complCount(y) ||
+        (termStr(x)<termStr(y)?-1:termStr(x)>termStr(y)?1:0);
+    });
+    return finalTerms.map(termStr).join(" + ");
+  }
+  outputs.forEach(function(out,j){
+    var ones=[];
+    table.forEach(function(row,mask){ if(row[j]) ones.push(mask); });
+    var expr=minimizeExpr(ones);
+    out.expr=expr===null?"":out.label+" = "+expr;
+  });
+  return { vars:vars, outputs:outputs, table:table,
+           state:vars.map(function(v){ return v.init; }) };
+}
+
+var fpga=null, fpgaOpen=false, nxDrawn=false;
+function fpgaMask(){
+  var mask=0, n=fpga.vars.length;
+  fpga.state.forEach(function(s,i){ if(s) mask |= (1<<(n-1-i)); });
+  return mask;
+}
+
+/* ---------- Nexys 4 DDR board artwork (SVG, photo-r moto) ---------- */
+var SVGNS="http://www.w3.org/2000/svg";
+function nxE(tag,attrs,parent,text){
+  var el=document.createElementNS(SVGNS,tag);
+  for(var k in attrs) el.setAttribute(k,attrs[k]);
+  if(text!==undefined) el.textContent=text;
+  if(parent) parent.appendChild(el);
+  return el;
+}
+function nxR(p,x,y,w,h,rx,fill,extra){
+  var a={x:x,y:y,width:w,height:h,rx:rx||0,fill:fill};
+  if(extra) for(var k in extra) a[k]=extra[k];
+  return nxE("rect",a,p);
+}
+function nxC(p,cx,cy,r,fill,extra){
+  var a={cx:cx,cy:cy,r:r,fill:fill};
+  if(extra) for(var k in extra) a[k]=extra[k];
+  return nxE("circle",a,p);
+}
+function nxT(p,str,x,y,size,fill,weight,anchor,extra){
+  var a={x:x,y:y,"font-size":size,fill:fill||"#eef6f1",
+    "font-family":"'IBM Plex Sans',system-ui,sans-serif",
+    "font-weight":weight||700,"text-anchor":anchor||"start"};
+  if(extra) for(var k in extra) a[k]=extra[k];
+  return nxE("text",a,p,str);
+}
+function nxPath(p,d,stroke,w,opacity,fill){
+  return nxE("path",{d:d,stroke:stroke,"stroke-width":w||2,fill:fill||"none",
+    opacity:opacity===undefined?1:opacity,"stroke-linecap":"round","stroke-linejoin":"round"},p);
+}
+function nxSilkBox(p,str,x,y,w,size){
+  nxR(p,x,y,w,(size||17)+9,2,"#eef6f1");
+  nxT(p,str,x+w/2,y+(size||17)+1,size||17,"#074733",800,"middle");
+}
+function nxSmd(p,cx,cy,vert,tan){
+  /* ekta choto SMD part: majhe body, dui pashe silver pad, halka shadow */
+  var body=tan?"#b98d55":"#22262d";
+  if(vert){
+    nxR(p,cx-4.5,cy-10,9,20,1.5,"rgba(0,0,0,.28)");
+    nxR(p,cx-4.5,cy-11,9,4,1,"#c9cfd7");
+    nxR(p,cx-4.5,cy+7,9,4,1,"#c9cfd7");
+    nxR(p,cx-4.5,cy-7,9,14,1,body);
+  }else{
+    nxR(p,cx-10,cy-3.5,20,9,1.5,"rgba(0,0,0,.28)");
+    nxR(p,cx-11,cy-4.5,4,9,1,"#c9cfd7");
+    nxR(p,cx+7,cy-4.5,4,9,1,"#c9cfd7");
+    nxR(p,cx-7,cy-4.5,14,9,1,body);
+  }
+}
+function nxCluster(p,x,y,cols,rows,dx,dy,seed){
+  /* grid e sajano SMD row/column: beshir bhag kalo, majhe majhe tan cap */
+  var vert = cols===1 && rows>1;
+  for(var r=0;r<rows;r++) for(var c=0;c<cols;c++){
+    var tan = ((seed||0)+r*cols+c)%5===3;
+    nxSmd(p,x+c*dx,y+r*dy,vert,tan);
+  }
+}
+function nxPmod(p,x,y,label,side){
+  var g=nxE("g",{filter:"url(#soft)"},p);
+  nxR(g,x,y,80,148,5,"url(#blackPlastic)",{stroke:"#000","stroke-width":1.5});
+  for(var r=0;r<6;r++) for(var c=0;c<2;c++){
+    var px=x+22+c*36, py=y+20+r*22;
+    nxC(g,px,py,6,"#d9b45c",{stroke:"#7a5c14","stroke-width":1.2});
+    nxC(g,px,py,2.4,"#8a6a1c");
+  }
+  var lx=side==="l"?x+92:x-12, anch=side==="l"?"start":"end";
+  nxT(p,label,lx,y+140,17,"#eef6f1",800,anch);
+  nxT(p,"3V3",lx,y+34,13,"#eef6f1",700,anch);
+  nxT(p,"GND",lx,y+56,13,"#eef6f1",700,anch);
+  nxT(p,"1",lx,y+16,12,"#eef6f1",700,anch);
+}
+function nxPush(p,cx,cy,label,pin){
+  var g=nxE("g",{filter:"url(#soft)"},p);
+  nxR(g,cx-29,cy-29,58,58,6,"url(#blackPlastic)",{stroke:"#000"});
+  nxC(g,cx,cy,20,"url(#greyBtn)",{stroke:"#0a0c0f","stroke-width":1.5});
+  nxT(p,label+" ("+pin+")",cx,cy+46,14.5,"#eef6f1",800,"middle");
+}
+function drawNexys(){
+  if(nxDrawn) return;
+  nxDrawn=true;
+  var p=document.getElementById("nxStatic");
+  var seed=1234567;
+  function rnd(){ seed=(seed*1103515245+12345)%2147483648; return seed/2147483648; }
+
+  /* PCB */
+  nxR(p,8,8,1184,1064,16,"url(#pcb)",{stroke:"#032a1e","stroke-width":3});
+  nxR(p,16,16,1168,1048,12,"none",{stroke:"rgba(238,246,241,.14)","stroke-width":1.5});
+  /* halka copper traces, kom ar porishkar */
+  for(var i=0;i<44;i++){
+    var x=40+rnd()*1120, y=40+rnd()*1000, d="M"+x.toFixed(0)+" "+y.toFixed(0);
+    var segs=2+Math.floor(rnd()*2);
+    for(var s2=0;s2<segs;s2++){
+      var len=50+rnd()*150, dir=Math.floor(rnd()*4);
+      if(dir===0) x+=len; else if(dir===1) x-=len;
+      else if(dir===2) y+=len; else y-=len;
+      x=Math.max(28,Math.min(1172,x)); y=Math.max(28,Math.min(1052,y));
+      d+=" L"+x.toFixed(0)+" "+y.toFixed(0);
+    }
+    nxPath(p,d,rnd()>.5?"#128a64":"#0d7557",1.6,.30);
+  }
+  /* chip theke fanout traces */
+  for(var f=0;f<22;f++){
+    var fy=458+f*7;
+    nxPath(p,"M520 "+fy+" L"+(446-f*3)+" "+fy,"#15936b",1.6,.38);
+    nxPath(p,"M712 "+fy+" L"+(756+f*2)+" "+fy,"#15936b",1.6,.32);
+  }
+  for(var f2=0;f2<16;f2++){
+    var fx=540+f2*10;
+    nxPath(p,"M"+fx+" 445 L"+fx+" 414","#15936b",1.6,.34);
+  }
+  /* vias, kom */
+  for(var v=0;v<64;v++){
+    var vx=34+rnd()*1132, vy=34+rnd()*1012;
+    nxC(p,vx,vy,2.4,"#063d2c",{stroke:"#2ea37c","stroke-width":1,opacity:.55});
+  }
+  /* mounting holes */
+  [[42,42],[1158,42],[42,1042],[1160,1042]].forEach(function(h){
+    nxC(p,h[0],h[1],15,"#e8edea",{stroke:"#8b968f","stroke-width":2});
+    nxC(p,h[0],h[1],8,"#f7faf8",{stroke:"#a9b4ad","stroke-width":1.5});
+  });
+
+  /* ---- top ports, ek line e sajano ---- */
+  /* barrel power jack */
+  var g=nxE("g",{filter:"url(#soft)"},p);
+  nxR(g,92,34,86,138,12,"url(#blackPlastic)",{stroke:"#000","stroke-width":1.5});
+  nxE("ellipse",{cx:135,cy:66,rx:30,ry:24,fill:"#05070a",stroke:"#454c56","stroke-width":3},g);
+  nxC(g,135,66,11,"#000",{stroke:"#6b727c","stroke-width":2});
+  nxPath(g,"M104 44 L104 160","rgba(255,255,255,.18)",5,.8);
+  nxT(p,"WALL +5V ONLY",92,196,13);
+  nxR(p,92,206,46,17,3,"#2456d6",{stroke:"#0d2a6e"}); /* JP jumper */
+  nxT(p,"JP",146,220,12.5);
+
+  /* POWER slide switch */
+  g=nxE("g",{filter:"url(#soft)"},p);
+  nxR(g,196,46,58,118,6,"url(#blackPlastic)",{stroke:"#000","stroke-width":1.5});
+  nxR(g,208,56,34,98,4,"#0a0c0f");
+  nxR(g,211,60,28,44,3,"url(#knobGrad)",{stroke:"#000"});
+  nxT(p,"ON",262,72,15.5); nxT(p,"OFF",262,158,15.5);
+  nxSilkBox(p,"POWER",196,178,84,16);
+
+  /* J9 header */
+  ["MCLR","3V3","GND","PGD","PGC"].forEach(function(lbl,i2){
+    nxC(p,316,196+i2*26,6,"#d9b45c",{stroke:"#7a5c14","stroke-width":1.2});
+    nxT(p,lbl,330,201+i2*26,14);
+  });
+
+  /* USB HOST */
+  g=nxE("g",{filter:"url(#soft)"},p);
+  nxR(g,384,36,148,132,5,"url(#silverH)",{stroke:"#6d757f","stroke-width":2});
+  nxR(g,396,48,124,108,3,"#aeb5be",{stroke:"#7d858f","stroke-width":1.5});
+  nxR(g,412,56,30,76,3,"#eef1f4",{stroke:"#8f97a2"});
+  nxR(g,474,56,30,76,3,"#eef1f4",{stroke:"#8f97a2"});
+  nxR(g,420,64,14,52,2,"#5c646e"); nxR(g,482,64,14,52,2,"#5c646e");
+  nxPath(g,"M384 150 L532 150","rgba(0,0,0,.25)",3,1);
+  nxSilkBox(p,"USB HOST",392,178,132,16);
+
+  /* ETHERNET */
+  g=nxE("g",{filter:"url(#soft)"},p);
+  nxR(g,560,28,182,176,5,"url(#silverH)",{stroke:"#6d757f","stroke-width":2});
+  nxPath(g,"M572 28 L572 204 M730 28 L730 204","rgba(0,0,0,.18)",2.5,1);
+  nxR(g,560,182,182,22,3,"rgba(0,0,0,.22)");
+  nxPath(g,"M560 182 L742 182","rgba(0,0,0,.35)",3,1);
+  nxT(p,"LINK/ACT",500,246,15);
+  nxSilkBox(p,"ETHERNET",586,216,130,16);
+  nxT(p,"100/10",730,246,15);
+
+  /* VGA */
+  g=nxE("g",{filter:"url(#soft)"},p);
+  nxR(g,782,70,252,122,7,"url(#blackPlastic)",{stroke:"#000","stroke-width":1.5});
+  nxR(g,836,26,146,58,9,"url(#silver)",{stroke:"#6d757f","stroke-width":2});
+  nxPath(g,"M852 38 L966 38 L954 74 L864 74 Z","#7d858f",1.5,1,"#98a0aa");
+  [812,1006].forEach(function(sx){
+    nxE("polygon",{points:sx+",40 "+(sx+15)+",49 "+(sx+15)+",67 "+sx+",76 "+(sx-15)+",67 "+(sx-15)+",49",
+      fill:"url(#silver)",stroke:"#6d757f","stroke-width":1.5},g);
+    nxC(g,sx,58,6,"#3c424b",{stroke:"#14171c","stroke-width":1.5});
+  });
+  nxC(g,909,132,41,"#e9f6ef",{stroke:"#bcd8c8","stroke-width":2});
+  nxT(p,"QC.OK",909,130,21,"#0e9b7a",800,"middle");
+  nxT(p,"10",909,156,21,"#0e9b7a",800,"middle");
+  nxSilkBox(p,"VGA",970,200,64,16);
+  for(var vh=0;vh<6;vh++) nxC(p,836+vh*26,216,5.5,"#d9b45c",{stroke:"#7a5c14"});
+  nxT(p,"R G B HS VS GND",836,242,12.5);
+
+  /* MONO AUDIO OUT */
+  g=nxE("g",{filter:"url(#soft)"},p);
+  nxR(g,1058,52,64,128,9,"url(#blackPlastic)",{stroke:"#000","stroke-width":1.5});
+  nxC(g,1090,88,21,"#05070a",{stroke:"#454c56","stroke-width":3});
+  nxC(g,1090,88,9,"#000");
+  nxSilkBox(p,"MONO",1046,190,88,15);
+  nxSilkBox(p,"AUDIO OUT",1022,216,120,15);
+
+  /* left edge: PROG UART micro-USB + SD */
+  g=nxE("g",{filter:"url(#soft)"},p);
+  nxR(g,6,296,62,46,5,"url(#silver)",{stroke:"#6d757f","stroke-width":2});
+  nxR(g,14,308,44,22,3,"#3c424b");
+  nxT(p,"PROG",16,366,16); nxT(p,"UART",16,388,16);
+  nxT(p,"SD",16,424,16); nxT(p,"MICRO",16,446,16);
+  nxR(p,86,300,20,120,3,"#14171c",{stroke:"#000"});
+  nxT(p,"BATTERY",118,330,14,"#eef6f1",700,"start",{transform:"rotate(90 118 330)"});
+  nxCluster(p,152,308,4,2,27,26,3);
+  nxT(p,"TX",152,386,15); nxT(p,"RX",200,386,15);
+  nxC(p,160,402,5,"#7a2a20"); nxC(p,208,402,5,"#7a2a20");
+  nxR(p,238,428,26,52,3,"#2456d6",{stroke:"#0d2a6e"}); /* SD/USB jumper */
+  nxT(p,"SD",272,448,14); nxT(p,"USB",272,470,14);
+  nxT(p,"BUSY",388,302,17);
+  nxCluster(p,400,326,3,2,27,26,8);
+
+  /* MODE jumper right */
+  nxR(p,852,292,52,20,3,"#2456d6",{stroke:"#0d2a6e"});
+  nxR(p,912,292,34,20,3,"#14171c",{stroke:"#000"});
+  nxT(p,"MODE",956,308,17);
+  nxT(p,"QSPI · JTAG · USB/SD",852,334,13.5);
+
+  /* NEXYS 4 DDR logo, porishkar block */
+  nxR(p,470,280,300,60,7,"#eef6f1");
+  nxT(p,"NEXYS 4",620,324,46,"#123c2e",800,"middle",
+    {"font-style":"italic","letter-spacing":"1"});
+  nxR(p,640,340,130,36,5,"#eef6f1");
+  nxT(p,"DDR",705,367,26,"#123c2e",800,"middle",{"letter-spacing":"5"});
+
+  /* chip er charpashe sajano SMD */
+  nxCluster(p,440,398,9,2,27,26,5);            /* chip er upore dui row */
+  nxCluster(p,488,468,1,6,27,27,11);           /* chip er baam pashe column */
+  nxCluster(p,744,508,1,5,27,27,7);            /* chip er daan pashe column */
+  nxCluster(p,152,462,4,3,27,26,9);            /* baam majhe */
+  nxCluster(p,448,656,3,3,27,26,13);           /* DDR chip er baame */
+  nxT(p,"J11",300,486,12.5);
+  nxC(p,326,480,6,"#d9b45c",{stroke:"#7a5c14"}); nxC(p,326,506,6,"#d9b45c",{stroke:"#7a5c14"});
+  nxT(p,"GND",340,485,12.5); nxT(p,"VCC3V3",340,511,12.5);
+
+  /* Pmod headers */
+  nxPmod(p,6,462,"JD","l");
+  nxPmod(p,6,646,"JC","l");
+  nxPmod(p,1114,330,"JXADC","r");
+  nxPmod(p,1114,514,"JA","r");
+  nxPmod(p,1114,666,"JB","r");
+
+  /* XILINX logo: stylized X + text */
+  var xg=nxE("g",{transform:"translate(150 546) skewX(-10)"},p);
+  nxPath(xg,"M0 0 L17 0 L46 50 L29 50 Z","#eef6f1",0,1,"#eef6f1");
+  nxPath(xg,"M29 0 L46 0 L17 50 L0 50 Z","#eef6f1",0,1,"#eef6f1");
+  nxR(xg,19,21,8,8,0,"#085c43");
+  nxT(p,"XILINX",212,592,44,"#eef6f1",800,"start",{"letter-spacing":"2"});
+  /* ANALOG DEVICES */
+  nxR(p,150,616,34,34,3,"none",{stroke:"#eef6f1","stroke-width":3});
+  nxPath(p,"M160 624 L176 633 L160 642 Z","#eef6f1",0,1,"#eef6f1");
+  nxT(p,"ANALOG",196,634,21); nxT(p,"DEVICES",196,658,21);
+  nxC(p,168,700,9,"none",{stroke:"#eef6f1","stroke-width":2.5});
+  nxT(p,"MIC",192,707,16);
+  nxC(p,326,640,6,"#d9b45c",{stroke:"#7a5c14"}); nxC(p,326,666,6,"#d9b45c",{stroke:"#7a5c14"});
+  nxT(p,"J14",300,646,12.5); nxT(p,"GND / VCC1V0",340,659,12.5);
+  nxC(p,326,706,6,"#d9b45c",{stroke:"#7a5c14"}); nxC(p,326,732,6,"#d9b45c",{stroke:"#7a5c14"});
+  nxT(p,"J15",300,712,12.5); nxT(p,"GND / VCC1V8",340,725,12.5);
+
+  /* ARTIX-7 chip */
+  g=nxE("g",{filter:"url(#soft)"},p);
+  nxR(g,520,445,192,182,7,"url(#chipGrad)",{stroke:"#000","stroke-width":2});
+  nxPath(g,"M520 445 L640 445 L560 627 L520 627 Z","none",0,.06,"#ffffff");
+  nxC(g,540,465,4,"#8b95a1");
+  nxT(p,"XILINX®",616,482,16,"#aeb9c6",600,"middle",{"letter-spacing":"3"});
+  nxT(p,"ARTIX-7",616,518,33,"#dfe6ee",700,"middle",{"letter-spacing":"1"});
+  nxT(p,"XC7A100T™",616,548,19,"#b9c4d0",600,"middle",
+    {"font-family":"'IBM Plex Mono',monospace"});
+  nxT(p,"CSG324ACX1337",616,572,14.5,"#8b95a1",500,"middle",
+    {"font-family":"'IBM Plex Mono',monospace"});
+  nxT(p,"D4608468A",616,592,14.5,"#8b95a1",500,"middle",
+    {"font-family":"'IBM Plex Mono',monospace"});
+  nxT(p,"TAIWAN",616,616,13,"#77828f",600,"middle",{"letter-spacing":"3"});
+  nxT(p,"IC8",616,644,12.5,"#eef6f1",700,"middle");
+
+  /* DDR memory chip */
+  g=nxE("g",{filter:"url(#soft)"},p);
+  nxR(g,545,656,168,80,5,"url(#chipGrad)",{stroke:"#000","stroke-width":1.5});
+  nxC(g,688,682,13,"none",{stroke:"#8b95a1","stroke-width":2});
+  nxT(p,"M",688,689,16,"#aeb9c6",800,"middle");
+  nxT(p,"IYH12",580,690,17,"#b9c4d0",600,"start",{"font-family":"'IBM Plex Mono',monospace"});
+  nxT(p,"D9LHS",580,714,17,"#b9c4d0",600,"start",{"font-family":"'IBM Plex Mono',monospace"});
+  nxT(p,"IC16",629,744,11.5,"#eef6f1",700,"middle");
+  nxC(p,738,700,5,"#7a2a20"); nxC(p,766,700,5,"#2a5a34");
+
+  /* DONE + red buttons */
+  nxT(p,"DONE",742,440,17);
+  nxC(p,752,460,6,"#3f7a4a",{stroke:"#123c2e"});
+  [["CPU RESET",838,"(C12)"],["PROG",972,""]].forEach(function(b){
+    var bg=nxE("g",{filter:"url(#soft)"},p);
+    nxR(bg,b[1]-32,404,64,64,7,"url(#blackPlastic)",{stroke:"#000","stroke-width":1.5});
+    nxC(bg,b[1],436,22,"url(#redBtn)",{stroke:"#5c0d05","stroke-width":1.5});
+    nxT(p,b[0],b[1],490,15.5,"#eef6f1",800,"middle");
+    if(b[2]) nxT(p,b[2],b[1]+58,442,12.5);
+  });
+
+  /* DIGILENT logo */
+  nxPath(p,"M800 546 L828 498 L856 546 Z","#eef6f1",4.5,1,"none");
+  nxPath(p,"M813 546 L828 520 L843 546","#eef6f1",3.5,1,"none");
+  nxT(p,"DIGILENT",868,540,36,"#eef6f1",800,"start",{"letter-spacing":"2"});
+  nxT(p,"digilentinc.com",796,566,12.5);
+  nxT(p,"Copyright 2014",980,592,13);
+
+  /* push-button cross */
+  nxPush(p,938,578,"BTNU","M18");
+  nxPush(p,850,656,"BTNL","P17");
+  nxPush(p,938,656,"BTNC","N17");
+  nxPush(p,1026,656,"BTNR","M17");
+  var bg2=nxE("g",{filter:"url(#soft)"},p);
+  nxR(bg2,909,705,58,58,6,"url(#blackPlastic)",{stroke:"#000"});
+  nxC(bg2,938,734,20,"url(#greyBtn)",{stroke:"#0a0c0f","stroke-width":1.5});
+  nxT(p,"BTND (P18)",938,785,14.5,"#eef6f1",800,"middle");
+
+  /* seven-segment displays */
+  [238,552].forEach(function(sx){
+    var sg=nxE("g",{filter:"url(#soft)"},p);
+    nxR(sg,sx,748,302,90,7,"#0b0d10",{stroke:"#000","stroke-width":2});
+    nxR(sg,sx+6,754,290,78,5,"#14171c");
+    nxT(p,"8.8:8.8.",sx+151,820,55,"rgba(190,198,208,.55)",700,"middle",
+      {"font-family":"'IBM Plex Mono',ui-monospace,monospace","font-style":"italic",
+       "letter-spacing":"2"});
+  });
+  nxT(p,"DISP2",222,800,12,"#eef6f1",700,"middle",{transform:"rotate(-90 222 800)"});
+  nxT(p,"DISP1",868,800,12,"#eef6f1",700,"middle",{transform:"rotate(-90 868 800)"});
+
+  /* J10 header + TEMP SENSOR */
+  ["TMS","TDI","TDO","TCK","GND","3V3"].forEach(function(lbl,i3){
+    nxC(p,890+i3*27,800,5.5,"#d9b45c",{stroke:"#7a5c14"});
+    nxT(p,lbl,890+i3*27,824,10.5,"#eef6f1",700,"middle");
+  });
+  nxSilkBox(p,"TEMP SENSOR",890,840,142,14);
+}
+var LD_PINS={15:"V11",14:"V12",13:"V14",12:"V15",11:"T16",10:"U14",9:"T15",8:"V16",
+  7:"U16",6:"U17",5:"V17",4:"R18",3:"N14",2:"J13",1:"K15",0:"H17"};
+var SW_PINS={15:"V10",14:"U11",13:"U12",12:"H6",11:"T13",10:"R16",9:"U8",8:"T8",
+  7:"R13",6:"U18",5:"T18",4:"R17",3:"R15",2:"M13",1:"L16",0:"J15"};
+function buildFpga(){
+  drawNexys();
+  var ledRow=document.getElementById("nxLeds");
+  var swRow=document.getElementById("nxSwitches");
+  ledRow.innerHTML=""; swRow.innerHTML="";
+  for(var i=15;i>=0;i--){
+    var cx=48+(15-i)*69+34.5;
+    var outWorking=i<fpga.outputs.length;
+    if(outWorking){
+      nxR(ledRow,cx-23,840,46,23,11.5,"#f59e0b");
+      nxT(ledRow,fpga.outputs[i].label,cx,857,16,"#241a02",800,"middle");
+    }
+    nxT(ledRow,"LD"+i+" ("+LD_PINS[i]+")",cx,880,10.5,"#dff2e6",600,"middle",
+      {"font-family":"'IBM Plex Mono',monospace"});
+    if(outWorking) nxC(ledRow,cx,898,52,"url(#ledGlow)",
+      {opacity:0,id:"fpgaGlow"+i,"pointer-events":"none"});
+    nxR(ledRow,cx-(outWorking?17:13),898-(outWorking?15:11),
+      outWorking?34:26,outWorking?30:22,3,"#d8d2c4",{opacity:outWorking?1:.7});
+    nxC(ledRow,cx,898,outWorking?14:10,outWorking?"#4a100b":"#6e2a22",
+      {stroke:outWorking?"#f59e0b":"rgba(0,0,0,.55)","stroke-width":outWorking?3:1.2,
+       opacity:outWorking?1:.8,id:outWorking?("fpgaLed"+i):""});
+    if(outWorking) nxC(ledRow,cx-4,894,5,"#ffffff",
+      {opacity:0,id:"fpgaCore"+i,"pointer-events":"none"});
+
+    var inWorking=i<fpga.vars.length;
+    nxT(swRow,"SW"+i+" ("+SW_PINS[i]+")",cx,924,10.5,"#dff2e6",600,"middle",
+      {"font-family":"'IBM Plex Mono',monospace"});
+    var sw=nxE("g",{opacity:inWorking?1:.62},swRow);
+    if(inWorking){
+      sw.setAttribute("class","nx-sw");
+      sw.setAttribute("tabindex","0");
+      sw.setAttribute("role","button");
+      sw.dataset.idx=i;
+      (function(idx,el){
+        el.addEventListener("click",function(){
+          fpga.state[idx]=fpga.state[idx]?0:1; updateFpga();
+        });
+        el.addEventListener("keydown",function(evt){
+          if(evt.key==="Enter"||evt.key===" "){
+            evt.preventDefault();
+            fpga.state[idx]=fpga.state[idx]?0:1; updateFpga();
+          }
+        });
+      })(i,sw);
+    } else {
+      sw.setAttribute("aria-hidden","true");
+    }
+    if(inWorking) nxR(sw,cx-34,912,68,148,8,"#ffffff",{opacity:.01});
+    var body=nxE("g",{filter:"url(#soft)"},sw);
+    nxR(body,cx-23,930,46,96,6,"url(#blackPlastic)",{stroke:"#000","stroke-width":1.5});
+    nxR(body,cx-15,938,30,80,4,"#07090c",{stroke:"rgba(255,255,255,.14)"});
+    if(inWorking)
+      nxR(sw,cx-26,927,52,102,8,"none",
+        {stroke:"#f59e0b","stroke-width":2.5,class:"nx-focus"});
+    var knob=nxE("g",{class:"nx-knob"},sw);
+    if(inWorking) knob.id="fpgaKnob"+i;
+    nxR(knob,cx-14,976,28,42,4,"url(#knobGrad)",{stroke:"#000","stroke-width":1.2});
+    for(var r3=0;r3<4;r3++)
+      nxPath(knob,"M"+(cx-10)+" "+(984+r3*8)+" L"+(cx+10)+" "+(984+r3*8),
+        "rgba(0,0,0,.55)",2.2,.9);
+    if(inWorking)
+      nxT(knob,"0",cx,1004,17,"#ffffff",800,"middle",{id:"fpgaDigit"+i});
+    if(inWorking){
+      nxR(swRow,cx-23,1034,46,23,11.5,"#f59e0b");
+      nxT(swRow,fpga.vars[i].name,cx,1051,16,"#241a02",800,"middle");
+    }
+  }
+  var expr=fpga.outputs.map(function(o){ return o.expr; })
+    .filter(function(e){ return e; }).join("<br>");
+  var exprEl=document.getElementById("fpgaExpr");
+  exprEl.innerHTML=expr;
+  exprEl.style.display=expr?"":"none";
+}
+function updateFpga(){
+  if(!fpga) return;
+  var row=fpga.table[fpgaMask()];
+  fpga.vars.forEach(function(v,i){
+    var sw=document.querySelector('.nx-sw[data-idx="'+i+'"]');
+    var knob=document.getElementById("fpgaKnob"+i);
+    var digit=document.getElementById("fpgaDigit"+i);
+    if(knob) knob.setAttribute("transform",
+      fpga.state[i]?"translate(0,-38)":"translate(0,0)");
+    if(digit) digit.textContent=fpga.state[i];
+    if(sw){
+      sw.setAttribute("aria-pressed",fpga.state[i]?"true":"false");
+      sw.setAttribute("aria-label",
+        "Input "+v.name+", SW"+i+", "+(fpga.state[i]?"on, 1":"off, 0"));
+    }
+  });
+  fpga.outputs.forEach(function(out,j){
+    var dot=document.getElementById("fpgaLed"+j);
+    var glow=document.getElementById("fpgaGlow"+j);
+    var core=document.getElementById("fpgaCore"+j);
+    if(dot) dot.setAttribute("fill",row[j]?"url(#ledOn)":"#4a100b");
+    if(glow) glow.setAttribute("opacity",row[j]?"1":"0");
+    if(core) core.setAttribute("opacity",row[j]?"0.95":"0");
+  });
+  var read=fpga.vars.map(function(v,i){ return v.name+"="+fpga.state[i]; }).join("  ");
+  read+="    "+fpga.outputs.map(function(o,j){
+    return o.label+"="+(row[j]?1:0);
+  }).join("  ");
+  document.getElementById("fpgaRead").textContent=read;
+}
+function openFpga(){
+  cancelMove(); pending=null;
+  var res=extractFunction();
+  var msg=document.getElementById("convertMsg");
+  if(res.error){ msg.textContent=res.error; return; }
+  msg.textContent="";
+  fpga=res;
+  buildFpga();
+  fpgaOpen=true;
+  document.getElementById("fpgaView").hidden=false;
+  document.body.classList.add("fpga-open");
+  updateFpga();
+  window.scrollTo(0,0);
+  document.getElementById("fpgaBack").focus();
+}
+function closeFpga(){
+  fpgaOpen=false;
+  document.getElementById("fpgaView").hidden=true;
+  document.body.classList.remove("fpga-open");
+  renderAll();
+}
+document.getElementById("convertBtn").addEventListener("click", openFpga);
+document.getElementById("fpgaBack").addEventListener("click", closeFpga);
+
+/* open korle board ekdom faka */
+renderAll();
+
+var repaintTimer = null;
+function repaintBoard(){
+  clearTimeout(repaintTimer);
+  repaintTimer = setTimeout(function(){ if(sim) renderBoard(); }, 120);
+}
+window.addEventListener("resize", repaintBoard);
+window.addEventListener("orientationchange", repaintBoard);
+document.addEventListener("visibilitychange", function(){
+  if(!document.hidden) repaintBoard();
+});
+</script>
+</body>
+</html>
